@@ -133,7 +133,12 @@ pub struct Cli {
     pub serial: Option<u32>,
 
     /// agent: comma-separated PIV slots to serve (hex, e.g. 9a,9c)
-    #[arg(long = "slots", value_delimiter = ',', default_value = "9a", value_name = "SLOTS")]
+    #[arg(
+        long = "slots",
+        value_delimiter = ',',
+        default_value = "9a",
+        value_name = "SLOTS"
+    )]
     pub slots: Vec<SlotArg>,
 
     /// setup: PIV slot to provision (hex)

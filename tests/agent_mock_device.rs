@@ -3,8 +3,8 @@
 #![cfg(unix)]
 
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ecdsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
@@ -19,7 +19,7 @@ use yubikey::piv::{AlgorithmId, SlotId};
 use zeroize::Zeroizing;
 
 use yubikey_agent::actor::ActorHandle;
-use yubikey_agent::agent::{serve, AgentSession};
+use yubikey_agent::agent::{AgentSession, serve};
 use yubikey_agent::device::{DeviceError, DeviceFactory, DeviceSet, PinPrompt, Piv};
 use yubikey_agent::notify::TouchNotifier;
 
@@ -170,8 +170,7 @@ async fn mock_device_agent_protocol() {
     let other = p256::ecdsa::SigningKey::from_slice(&other_scalar).unwrap();
     let other_spki = SubjectPublicKeyInfo::from_key(other.verifying_key()).unwrap();
     use x509_cert::der::referenced::OwnedToRef;
-    let (other_kd, _) =
-        yubikey_agent::keys::pubkey_from_spki(&other_spki.owned_to_ref()).unwrap();
+    let (other_kd, _) = yubikey_agent::keys::pubkey_from_spki(&other_spki.owned_to_ref()).unwrap();
     let result = client
         .sign(SignRequest {
             credential: PublicCredential::Key(other_kd),
@@ -230,7 +229,11 @@ async fn real_ssh_add_against_mock_socket() {
         .env("SSH_AUTH_SOCK", &sock)
         .output()
         .unwrap();
-    assert!(out.status.success(), "ssh-add -L: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "ssh-add -L: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.starts_with("ecdsa-sha2-nistp256 AAAA"), "{stdout}");
 
@@ -247,5 +250,9 @@ async fn real_ssh_add_against_mock_socket() {
         .env("SSH_AUTH_SOCK", &sock)
         .output()
         .unwrap();
-    assert!(out.status.success(), "ssh-add -D: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "ssh-add -D: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }

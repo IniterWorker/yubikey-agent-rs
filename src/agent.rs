@@ -76,7 +76,10 @@ impl Session for AgentSession {
 
 /// Build a production session (PC/SC factory, real PIN prompt, real
 /// touch notifier) and its actor handle.
-pub fn build_session(serial_filter: Option<u32>, slots: Vec<SlotId>) -> (AgentSession, ActorHandle) {
+pub fn build_session(
+    serial_filter: Option<u32>,
+    slots: Vec<SlotId>,
+) -> (AgentSession, ActorHandle) {
     let set = DeviceSet::new(
         Box::new(PcscFactory),
         serial_filter,
@@ -110,7 +113,11 @@ fn spawn_sighup_handler(actor: ActorHandle) {
 }
 
 /// Run the agent daemon. Blocks forever (until a fatal accept error).
-pub async fn run_agent(socket_path: &Path, serial_filter: Option<u32>, slots: Vec<SlotId>) -> Result<()> {
+pub async fn run_agent(
+    socket_path: &Path,
+    serial_filter: Option<u32>,
+    slots: Vec<SlotId>,
+) -> Result<()> {
     if std::io::stdin().is_terminal() {
         info!("Warning: yubikey-agent is meant to run as a background daemon.");
         info!("Running multiple instances is likely to lead to conflicts.");
@@ -134,10 +141,10 @@ pub async fn serve(socket_path: &Path, session: AgentSession) -> Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e).context("Failed to remove stale UNIX socket"),
         }
-        if let Some(parent) = socket_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).context("Failed to create UNIX socket folder")?;
-            }
+        if let Some(parent) = socket_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).context("Failed to create UNIX socket folder")?;
         }
         let listener = tokio::net::UnixListener::bind(socket_path)
             .context("Failed to listen on UNIX socket")?;

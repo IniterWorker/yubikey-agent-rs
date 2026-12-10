@@ -39,12 +39,12 @@ impl Drop for OwnedYk {
 
 fn open_all_yubikeys() -> Vec<OwnedYk> {
     let mut out = Vec::new();
-    if let Ok(mut ctx) = yubikey::reader::Context::open() {
-        if let Ok(readers) = ctx.iter() {
-            for reader in readers {
-                if let Ok(yk) = reader.open() {
-                    out.push(OwnedYk(Some(yk)));
-                }
+    if let Ok(mut ctx) = yubikey::reader::Context::open()
+        && let Ok(readers) = ctx.iter()
+    {
+        for reader in readers {
+            if let Ok(yk) = reader.open() {
+                out.push(OwnedYk(Some(yk)));
             }
         }
     }
@@ -85,10 +85,10 @@ fn setup_inner(cli: &Cli) -> i32 {
     let slot: SlotId = cli.slot.0;
 
     // --- optional reset, then fall through into setup ---
-    if cli.really_delete_all_piv_keys {
-        if let Some(code) = run_reset(&mut yk) {
-            return code;
-        }
+    if cli.really_delete_all_piv_keys
+        && let Some(code) = run_reset(&mut yk)
+    {
+        return code;
     }
 
     // --- refuse if the slot already holds a certificate ---
@@ -101,7 +101,10 @@ fn setup_inner(cli: &Cli) -> i32 {
         }
         Err(yubikey::Error::InvalidObject) => {}
         Err(e) => {
-            return fatal(&format!("Failed to access slot {:02x}: {e}", u8::from(slot)));
+            return fatal(&format!(
+                "Failed to access slot {:02x}: {e}",
+                u8::from(slot)
+            ));
         }
     }
 

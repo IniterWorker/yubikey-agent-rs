@@ -1,19 +1,19 @@
 use num_bigint::BigUint;
 use rsa::pkcs1::EncodeRsaPublicKey;
-use rsa::pkcs8::DecodePrivateKey;
 use rsa::pkcs1v15::SigningKey;
+use rsa::pkcs8::DecodePrivateKey;
 use rsa::signature::{SignatureEncoding, Signer};
 use rsa::traits::PublicKeyParts;
 use ssh_agent_lib::ssh_encoding::Decode;
 use ssh_agent_lib::ssh_key::Mpint;
+use x509_cert::der::Decode as DerDecode;
 use x509_cert::der::asn1::{Any, BitString};
 use x509_cert::der::referenced::OwnedToRef;
-use x509_cert::der::Decode as DerDecode;
 use x509_cert::spki::{AlgorithmIdentifier, ObjectIdentifier, SubjectPublicKeyInfo};
 
 use yubikey_agent::keys::{
-    prepare_sign_input, pubkey_from_spki, signature_algorithm, ssh_public_key, ssh_signature,
-    KeyKind, MAX_ED25519_SIGN_DATA,
+    KeyKind, MAX_ED25519_SIGN_DATA, prepare_sign_input, pubkey_from_spki, signature_algorithm,
+    ssh_public_key, ssh_signature,
 };
 
 fn len_prefixed(parts: &[&[u8]]) -> Vec<u8> {
@@ -46,22 +46,32 @@ fn p256_spki_to_ssh_blob() {
     assert_eq!(sec1.len(), 65);
     let expected = len_prefixed(&[b"ecdsa-sha2-nistp256", b"nistp256", &sec1]);
     assert_eq!(pk.to_bytes().unwrap(), expected);
-    assert!(pk
-        .to_openssh()
-        .unwrap()
-        .starts_with("ecdsa-sha2-nistp256 AAAA"));
+    assert!(
+        pk.to_openssh()
+            .unwrap()
+            .starts_with("ecdsa-sha2-nistp256 AAAA")
+    );
 }
 
 #[test]
 fn signature_algorithm_selection() {
     use ssh_agent_lib::proto::signature::{RSA_SHA2_256, RSA_SHA2_512};
-    assert_eq!(signature_algorithm(KeyKind::EcdsaP256, 0), "ecdsa-sha2-nistp256");
-    assert_eq!(signature_algorithm(KeyKind::EcdsaP384, 0), "ecdsa-sha2-nistp384");
+    assert_eq!(
+        signature_algorithm(KeyKind::EcdsaP256, 0),
+        "ecdsa-sha2-nistp256"
+    );
+    assert_eq!(
+        signature_algorithm(KeyKind::EcdsaP384, 0),
+        "ecdsa-sha2-nistp384"
+    );
     assert_eq!(signature_algorithm(KeyKind::Ed25519, 0), "ssh-ed25519");
     let rsa = KeyKind::Rsa { modulus_len: 256 };
     assert_eq!(signature_algorithm(rsa, RSA_SHA2_256), "rsa-sha2-256");
     // Go checks the SHA-256 flag before SHA-512; keep that order.
-    assert_eq!(signature_algorithm(rsa, RSA_SHA2_256 | RSA_SHA2_512), "rsa-sha2-256");
+    assert_eq!(
+        signature_algorithm(rsa, RSA_SHA2_256 | RSA_SHA2_512),
+        "rsa-sha2-256"
+    );
     assert_eq!(signature_algorithm(rsa, RSA_SHA2_512), "rsa-sha2-512");
     // Documented deviation: ssh-key 0.6 cannot encode ssh-rsa signatures.
     assert_eq!(signature_algorithm(rsa, 0), "rsa-sha2-512");
@@ -91,9 +101,21 @@ fn ecdsa_signature_mpint_encoding() {
 
 #[test]
 fn ed25519_guards() {
-    let ok = prepare_sign_input(KeyKind::Ed25519, "ssh-ed25519", &[7u8; MAX_ED25519_SIGN_DATA]).unwrap();
+    let ok = prepare_sign_input(
+        KeyKind::Ed25519,
+        "ssh-ed25519",
+        &[7u8; MAX_ED25519_SIGN_DATA],
+    )
+    .unwrap();
     assert_eq!(ok.len(), MAX_ED25519_SIGN_DATA);
-    assert!(prepare_sign_input(KeyKind::Ed25519, "ssh-ed25519", &[7u8; MAX_ED25519_SIGN_DATA + 1]).is_err());
+    assert!(
+        prepare_sign_input(
+            KeyKind::Ed25519,
+            "ssh-ed25519",
+            &[7u8; MAX_ED25519_SIGN_DATA + 1]
+        )
+        .is_err()
+    );
     assert!(ssh_signature(KeyKind::Ed25519, "ssh-ed25519", &[0u8; 63]).is_err());
     assert!(ssh_signature(KeyKind::Ed25519, "ssh-ed25519", &[0u8; 64]).is_ok());
 }
@@ -125,7 +147,11 @@ fn rsa_padding_matches_rsa_crate() {
             let sig = signing.sign(msg);
             let em_theirs = recover_em(&sig.to_bytes(), &pub_key);
             let em_ours = prepare_sign_input(kind, $alg, msg).unwrap();
-            assert_eq!(em_ours, em_theirs, "DigestInfo/padding mismatch for {}", $alg);
+            assert_eq!(
+                em_ours, em_theirs,
+                "DigestInfo/padding mismatch for {}",
+                $alg
+            );
         }};
     }
     check!(sha1::Sha1, "ssh-rsa");

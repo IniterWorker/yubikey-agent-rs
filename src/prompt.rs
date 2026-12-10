@@ -44,7 +44,7 @@ impl PinPrompt for RealPinPrompt {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            return assuan::get_pin(self.program_override.as_deref(), serial, retries);
+            assuan::get_pin(self.program_override.as_deref(), serial, retries)
         }
     }
 }
@@ -141,7 +141,8 @@ mod assuan {
         }
         #[cfg(not(windows))]
         {
-            env::var_os("HOME").map(|base| PathBuf::from(base).join(".gnupg").join("gpg-agent.conf"))
+            env::var_os("HOME")
+                .map(|base| PathBuf::from(base).join(".gnupg").join("gpg-agent.conf"))
         }
     }
 
@@ -155,10 +156,10 @@ mod assuan {
                 continue;
             }
             let mut fields = line.split_whitespace();
-            if fields.next() == Some("pinentry-program") {
-                if let Some(last) = line.split_whitespace().last() {
-                    program = Some(PathBuf::from(last));
-                }
+            if fields.next() == Some("pinentry-program")
+                && let Some(last) = line.split_whitespace().last()
+            {
+                program = Some(PathBuf::from(last));
             }
         }
         program
@@ -189,8 +190,10 @@ mod assuan {
         #[cfg(not(windows))]
         let names: &[&str] = &["pinentry"];
         find_on_path(names).ok_or_else(|| {
-            err("no pinentry program found: install a pinentry (on Windows, e.g. Gpg4win) \
-                 or set pinentry-program in gpg-agent.conf")
+            err(
+                "no pinentry program found: install a pinentry (on Windows, e.g. Gpg4win) \
+                 or set pinentry-program in gpg-agent.conf",
+            )
         })
     }
 
@@ -243,7 +246,12 @@ mod assuan {
     impl AssuanClient {
         fn read_line(&mut self) -> Result<String, DeviceError> {
             let mut line = String::new();
-            if self.reader.read_line(&mut line).map_err(|e| err(format!("pinentry: {e}")))? == 0 {
+            if self
+                .reader
+                .read_line(&mut line)
+                .map_err(|e| err(format!("pinentry: {e}")))?
+                == 0
+            {
                 return Err(err("pinentry closed the connection"));
             }
             Ok(line.trim_end_matches(['\r', '\n']).to_string())
@@ -312,27 +320,30 @@ mod assuan {
             return Err(err(format!("pinentry: unexpected greeting: {greeting}")));
         }
 
-        if let Ok(tty) = env::var("GPG_TTY") {
-            if !tty.is_empty() {
-                client.cmd(&format!("OPTION ttyname={}", escape(&tty)), true)?;
-            }
+        if let Ok(tty) = env::var("GPG_TTY")
+            && !tty.is_empty()
+        {
+            client.cmd(&format!("OPTION ttyname={}", escape(&tty)), true)?;
         }
-        if let Ok(term) = env::var("TERM") {
-            if !term.is_empty() {
-                client.cmd(&format!("OPTION ttytype={}", escape(&term)), true)?;
-            }
+        if let Ok(term) = env::var("TERM")
+            && !term.is_empty()
+        {
+            client.cmd(&format!("OPTION ttytype={}", escape(&term)), true)?;
         }
         #[cfg(unix)]
         {
-            if let Ok(display) = env::var("DISPLAY") {
-                if !display.is_empty() {
-                    client.cmd(&format!("OPTION display={}", escape(&display)), true)?;
-                }
+            if let Ok(display) = env::var("DISPLAY")
+                && !display.is_empty()
+            {
+                client.cmd(&format!("OPTION display={}", escape(&display)), true)?;
             }
-            if let Ok(display) = env::var("WAYLAND_DISPLAY") {
-                if !display.is_empty() {
-                    client.cmd(&format!("OPTION wayland-display={}", escape(&display)), true)?;
-                }
+            if let Ok(display) = env::var("WAYLAND_DISPLAY")
+                && !display.is_empty()
+            {
+                client.cmd(
+                    &format!("OPTION wayland-display={}", escape(&display)),
+                    true,
+                )?;
             }
         }
         // Opt-in OS keychain PIN caching, keyed per YubiKey serial
@@ -340,7 +351,10 @@ mod assuan {
         client.cmd("OPTION allow-external-password-cache", true)?;
         client.cmd(&format!("SETKEYINFO --yubikey-id-{serial}"), true)?;
 
-        client.cmd(&format!("SETTITLE {}", escape("yubikey-agent PIN Prompt")), false)?;
+        client.cmd(
+            &format!("SETTITLE {}", escape("yubikey-agent PIN Prompt")),
+            false,
+        )?;
         client.cmd(
             &format!(
                 "SETDESC {}",

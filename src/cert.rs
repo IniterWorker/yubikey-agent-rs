@@ -99,7 +99,8 @@ fn ephemeral_parent_key() -> Result<p256::ecdsa::SigningKey, CertError> {
     // but loop anyway rather than fail).
     for _ in 0..16 {
         let mut bytes = [0u8; 32];
-        rng.try_fill_bytes(&mut bytes).map_err(|_| CertError::ParentKey)?;
+        rng.try_fill_bytes(&mut bytes)
+            .map_err(|_| CertError::ParentKey)?;
         if let Ok(key) = p256::ecdsa::SigningKey::from_slice(&bytes) {
             return Ok(key);
         }
@@ -111,7 +112,8 @@ fn random_serial() -> Result<SerialNumber, CertError> {
     let mut rng = rand::rngs::SysRng;
     loop {
         let mut bytes = [0u8; 16];
-        rng.try_fill_bytes(&mut bytes).map_err(|_| CertError::ParentKey)?;
+        rng.try_fill_bytes(&mut bytes)
+            .map_err(|_| CertError::ParentKey)?;
         if bytes.iter().all(|b| *b == 0) {
             continue;
         }
@@ -140,13 +142,15 @@ pub fn build_setup_certificate(
     let profile = SetupProfile { issuer, subject };
     let mut builder = CertificateBuilder::new(profile, random_serial()?, validity, spki.clone())
         .map_err(|e| CertError::Build(e.to_string()))?;
-    let key_usage = KeyUsage((KeyUsages::DigitalSignature | KeyUsages::KeyAgreement).into());
+    let key_usage = KeyUsage(KeyUsages::DigitalSignature | KeyUsages::KeyAgreement);
     builder
         .add_extension(Extension {
             extn_id: KeyUsage::OID,
             critical: true,
             extn_value: OctetString::new(
-                key_usage.to_der().map_err(|e| CertError::Build(e.to_string()))?,
+                key_usage
+                    .to_der()
+                    .map_err(|e| CertError::Build(e.to_string()))?,
             )
             .map_err(|e| CertError::Build(e.to_string()))?,
         })

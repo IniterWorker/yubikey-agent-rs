@@ -1,8 +1,10 @@
 use clap::Parser;
 use yubikey::piv::SlotId;
 
-use yubikey_agent::cli::{normalize_argv, AlgorithmArg, Cli, PinPolicyArg, SlotArg, TouchPolicyArg};
 use std::str::FromStr;
+use yubikey_agent::cli::{
+    AlgorithmArg, Cli, PinPolicyArg, SlotArg, TouchPolicyArg, normalize_argv,
+};
 
 fn try_parse(args: &[&str]) -> Result<Cli, clap::Error> {
     let argv = normalize_argv(std::iter::once("yubikey-agent").chain(args.iter().copied()));
@@ -12,7 +14,10 @@ fn try_parse(args: &[&str]) -> Result<Cli, clap::Error> {
 #[test]
 fn defaults_match_go() {
     let cli = try_parse(&["-l", "/tmp/x.sock"]).unwrap();
-    assert_eq!(cli.listen.as_deref(), Some(std::path::Path::new("/tmp/x.sock")));
+    assert_eq!(
+        cli.listen.as_deref(),
+        Some(std::path::Path::new("/tmp/x.sock"))
+    );
     assert!(!cli.setup);
     assert!(!cli.really_delete_all_piv_keys);
     assert_eq!(cli.serial, None);
@@ -35,7 +40,12 @@ fn go_single_dash_flags() {
 #[test]
 fn slots_and_new_flags() {
     let cli = try_parse(&[
-        "-l", "/tmp/x.sock", "--serial", "22729491", "--slots", "9a,9c,82",
+        "-l",
+        "/tmp/x.sock",
+        "--serial",
+        "22729491",
+        "--slots",
+        "9a,9c,82",
     ])
     .unwrap();
     assert_eq!(cli.serial, Some(22729491));
@@ -47,10 +57,14 @@ fn slots_and_new_flags() {
 
     let cli = try_parse(&[
         "--setup",
-        "--slot", "9d",
-        "--algorithm", "rsa4096",
-        "--pin-policy", "always",
-        "--touch-policy", "cached",
+        "--slot",
+        "9d",
+        "--algorithm",
+        "rsa4096",
+        "--pin-policy",
+        "always",
+        "--touch-policy",
+        "cached",
     ])
     .unwrap();
     assert_eq!(cli.slot.0, SlotId::KeyManagement);
@@ -60,7 +74,10 @@ fn slots_and_new_flags() {
 #[test]
 fn slot_parser_rejects() {
     for bad in ["f9", "zz", "9b", "81", "96", "9", ""] {
-        assert!(SlotArg::from_str(bad).is_err(), "slot {bad:?} must be rejected");
+        assert!(
+            SlotArg::from_str(bad).is_err(),
+            "slot {bad:?} must be rejected"
+        );
     }
     for good in ["9a", "9C", "9d", "9e", "82", "95"] {
         assert!(SlotArg::from_str(good).is_ok(), "slot {good:?} must parse");

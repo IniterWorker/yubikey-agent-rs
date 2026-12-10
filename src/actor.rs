@@ -5,7 +5,7 @@
 //! over an mpsc channel and run one at a time — the serialization the
 //! Go implementation got from its global mutex.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc;
 
 use log::error;

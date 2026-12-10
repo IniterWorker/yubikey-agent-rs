@@ -41,14 +41,28 @@ impl Piv for FakePiv {
     fn version_major(&self) -> u8 {
         5
     }
-    fn read_cert_spki(&mut self, slot: SlotId) -> Result<Option<SubjectPublicKeyInfoOwned>, DeviceError> {
+    fn read_cert_spki(
+        &mut self,
+        slot: SlotId,
+    ) -> Result<Option<SubjectPublicKeyInfoOwned>, DeviceError> {
         self.log(format!("read_cert({:02x})", u8::from(slot)));
-        Ok(self.state.lock().unwrap().certs.get(&u8::from(slot)).cloned())
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .certs
+            .get(&u8::from(slot))
+            .cloned())
     }
     fn attestation_ok(&mut self) -> bool {
         self.state.lock().unwrap().alive
     }
-    fn sign_data(&mut self, _prepared: &[u8], _alg: AlgorithmId, _slot: SlotId) -> Result<Vec<u8>, DeviceError> {
+    fn sign_data(
+        &mut self,
+        _prepared: &[u8],
+        _alg: AlgorithmId,
+        _slot: SlotId,
+    ) -> Result<Vec<u8>, DeviceError> {
         self.log("sign".into());
         if self.state.lock().unwrap().pin_verified {
             // fixed r||s, both 32 bytes, top bit clear
@@ -86,7 +100,11 @@ impl DeviceFactory for FakeFactory {
         self.states
             .iter()
             .filter(|s| s.lock().unwrap().present)
-            .map(|s| Box::new(FakePiv { state: Arc::clone(s) }) as Box<dyn Piv>)
+            .map(|s| {
+                Box::new(FakePiv {
+                    state: Arc::clone(s),
+                }) as Box<dyn Piv>
+            })
             .collect()
     }
 }
@@ -161,7 +179,10 @@ fn make_set(
         Box::new(FakeFactory { states }),
         filter,
         slots,
-        Box::new(FakePrompt { pin, log: prompt_log }),
+        Box::new(FakePrompt {
+            pin,
+            log: prompt_log,
+        }),
         Box::new(FakeNotifier { log: notify_log }),
     )
 }
@@ -256,7 +277,11 @@ fn sign_wrong_pin_fails_without_second_attempt() {
         .filter(|s| s.as_str() == "sign")
         .cloned()
         .collect();
-    assert_eq!(calls.len(), 1, "exactly one sign attempt, no retry after wrong PIN");
+    assert_eq!(
+        calls.len(),
+        1,
+        "exactly one sign attempt, no retry after wrong PIN"
+    );
     assert_eq!(prompt_log.lock().unwrap().len(), 1);
     assert_eq!(*notify_log.lock().unwrap(), vec!["arm", "pause", "disarm"]);
 }
@@ -273,7 +298,10 @@ fn sign_unknown_key_exact_error() {
         new_log(),
     );
     let err = set.sign(&[9, 9, 9], b"data", 0).unwrap_err();
-    assert_eq!(err.to_string(), "no private keys match the requested public key");
+    assert_eq!(
+        err.to_string(),
+        "no private keys match the requested public key"
+    );
 }
 
 #[test]
@@ -290,7 +318,10 @@ fn missing_cert_strict_vs_multi() {
         new_log(),
     );
     let err = set.list_identities().unwrap_err();
-    assert!(err.to_string().contains("could not get public key"), "{err}");
+    assert!(
+        err.to_string().contains("could not get public key"),
+        "{err}"
+    );
 
     // Multi-slot: empty 9a skipped, 9c listed.
     let spki = spki_for_scalar(9);
@@ -391,5 +422,8 @@ fn no_device_error_message() {
         new_log(),
     );
     let err = set.list_identities().unwrap_err();
-    assert_eq!(err.to_string(), "could not reach YubiKey: no YubiKey detected");
+    assert_eq!(
+        err.to_string(),
+        "could not reach YubiKey: no YubiKey detected"
+    );
 }

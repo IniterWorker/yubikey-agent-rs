@@ -35,8 +35,8 @@
 
 use log::{debug, info, warn};
 use ssh_agent_lib::proto::{Identity, PublicCredential};
-use ssh_agent_lib::ssh_key::public::KeyData;
 use ssh_agent_lib::ssh_key::Signature;
+use ssh_agent_lib::ssh_key::public::KeyData;
 use thiserror::Error;
 use x509_cert::spki::SubjectPublicKeyInfoOwned;
 use yubikey::piv::{AlgorithmId, SlotId};
@@ -86,10 +86,18 @@ pub trait Piv: Send {
     fn version_major(&self) -> u8;
     /// SPKI of the certificate in `slot`, or `None` if the slot holds
     /// no certificate.
-    fn read_cert_spki(&mut self, slot: SlotId) -> Result<Option<SubjectPublicKeyInfoOwned>, DeviceError>;
+    fn read_cert_spki(
+        &mut self,
+        slot: SlotId,
+    ) -> Result<Option<SubjectPublicKeyInfoOwned>, DeviceError>;
     /// Health check: the factory attestation certificate is readable.
     fn attestation_ok(&mut self) -> bool;
-    fn sign_data(&mut self, prepared: &[u8], alg: AlgorithmId, slot: SlotId) -> Result<Vec<u8>, DeviceError>;
+    fn sign_data(
+        &mut self,
+        prepared: &[u8],
+        alg: AlgorithmId,
+        slot: SlotId,
+    ) -> Result<Vec<u8>, DeviceError>;
     fn verify_pin(&mut self, pin: &[u8]) -> Result<(), DeviceError>;
     /// Remaining PIN retries; 0 if the query fails (Go ignores the error).
     fn pin_retries(&mut self) -> u8;
@@ -119,7 +127,10 @@ impl Piv for YkPiv {
         self.yk.version().major
     }
 
-    fn read_cert_spki(&mut self, slot: SlotId) -> Result<Option<SubjectPublicKeyInfoOwned>, DeviceError> {
+    fn read_cert_spki(
+        &mut self,
+        slot: SlotId,
+    ) -> Result<Option<SubjectPublicKeyInfoOwned>, DeviceError> {
         use x509_cert::der::referenced::RefToOwned;
         match yubikey::Certificate::read(&mut self.yk, slot) {
             Ok(cert) => Ok(Some(cert.subject_pki().ref_to_owned())),
@@ -132,7 +143,12 @@ impl Piv for YkPiv {
         yubikey::Certificate::read(&mut self.yk, SlotId::Attestation).is_ok()
     }
 
-    fn sign_data(&mut self, prepared: &[u8], alg: AlgorithmId, slot: SlotId) -> Result<Vec<u8>, DeviceError> {
+    fn sign_data(
+        &mut self,
+        prepared: &[u8],
+        alg: AlgorithmId,
+        slot: SlotId,
+    ) -> Result<Vec<u8>, DeviceError> {
         yubikey::piv::sign_data(&mut self.yk, prepared, alg, slot)
             .map(|buf| buf.to_vec())
             .map_err(map_yk_error)
@@ -325,10 +341,10 @@ impl DeviceSet {
             }
         }
 
-        if found.is_empty() {
-            if let Some(e) = hard_error {
-                return Err(e);
-            }
+        if found.is_empty()
+            && let Some(e) = hard_error
+        {
+            return Err(e);
         }
         Ok(found)
     }
@@ -358,11 +374,7 @@ impl DeviceSet {
             keys.into_iter()
                 .map(|k| Identity {
                     credential: PublicCredential::Key(k.key_data),
-                    comment: format!(
-                        "YubiKey #{} PIV Slot {:02x}",
-                        k.serial,
-                        u8::from(k.slot)
-                    ),
+                    comment: format!("YubiKey #{} PIV Slot {:02x}", k.serial, u8::from(k.slot)),
                 })
                 .collect()
         });

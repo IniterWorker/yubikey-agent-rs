@@ -4,7 +4,7 @@
 
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha384, Sha512};
-use ssh_agent_lib::proto::signature::{RSA_SHA2_256, RSA_SHA2_512};
+use ssh_agent_lib::proto::signature::RSA_SHA2_256;
 use ssh_agent_lib::ssh_encoding::Encode;
 use ssh_agent_lib::ssh_key::public::{EcdsaPublicKey, Ed25519PublicKey, KeyData, RsaPublicKey};
 use ssh_agent_lib::ssh_key::{Algorithm, Mpint, PublicKey, Signature};
@@ -62,7 +62,9 @@ impl KeyKind {
 
 /// Classify an SPKI (from a slot certificate or from `piv::generate`) and
 /// convert it to SSH key data.
-pub fn pubkey_from_spki(spki: &SubjectPublicKeyInfoRef<'_>) -> Result<(KeyData, KeyKind), KeysError> {
+pub fn pubkey_from_spki(
+    spki: &SubjectPublicKeyInfoRef<'_>,
+) -> Result<(KeyData, KeyKind), KeysError> {
     let key_bytes = spki
         .subject_public_key
         .as_bytes()
@@ -103,8 +105,10 @@ pub fn pubkey_from_spki(spki: &SubjectPublicKeyInfoRef<'_>) -> Result<(KeyData, 
         let (n, e) = parse_rsa_public_key_der(key_bytes)?;
         let modulus_len = n.len();
         let key = RsaPublicKey {
-            e: Mpint::from_positive_bytes(e).map_err(|err| KeysError::InvalidPublicKey(err.to_string()))?,
-            n: Mpint::from_positive_bytes(n).map_err(|err| KeysError::InvalidPublicKey(err.to_string()))?,
+            e: Mpint::from_positive_bytes(e)
+                .map_err(|err| KeysError::InvalidPublicKey(err.to_string()))?,
+            n: Mpint::from_positive_bytes(n)
+                .map_err(|err| KeysError::InvalidPublicKey(err.to_string()))?,
         };
         Ok((KeyData::Rsa(key), KeyKind::Rsa { modulus_len }))
     } else if oid == OID_ED25519 {
@@ -137,10 +141,10 @@ pub fn signature_algorithm(kind: KeyKind, flags: u32) -> &'static str {
         KeyKind::EcdsaP384 => "ecdsa-sha2-nistp384",
         KeyKind::Ed25519 => "ssh-ed25519",
         KeyKind::Rsa { .. } => {
+            // SHA-256 flag wins over SHA-512 (Go order); SHA-512 flag
+            // and no-flags both land on rsa-sha2-512 (see above).
             if flags & RSA_SHA2_256 != 0 {
                 "rsa-sha2-256"
-            } else if flags & RSA_SHA2_512 != 0 {
-                "rsa-sha2-512"
             } else {
                 "rsa-sha2-512"
             }
@@ -218,7 +222,11 @@ pub fn prepare_sign_input(kind: KeyKind, alg: &str, data: &[u8]) -> Result<Vec<u
                 "ssh-rsa" => RsaHash::Sha1,
                 "rsa-sha2-256" => RsaHash::Sha256,
                 "rsa-sha2-512" => RsaHash::Sha512,
-                _ => return Err(KeysError::Ssh(format!("unknown RSA signature algorithm {alg}"))),
+                _ => {
+                    return Err(KeysError::Ssh(format!(
+                        "unknown RSA signature algorithm {alg}"
+                    )));
+                }
             };
             pad_pkcs1v15(hash, &hash.hash(data), modulus_len)
         }
@@ -238,8 +246,10 @@ pub fn ssh_signature(kind: KeyKind, alg: &str, raw: &[u8]) -> Result<Signature, 
             let s = Mpint::from_positive_bytes(&raw[size..])
                 .map_err(|_| KeysError::InvalidSignature)?;
             let mut blob = Vec::new();
-            r.encode(&mut blob).map_err(|_| KeysError::InvalidSignature)?;
-            s.encode(&mut blob).map_err(|_| KeysError::InvalidSignature)?;
+            r.encode(&mut blob)
+                .map_err(|_| KeysError::InvalidSignature)?;
+            s.encode(&mut blob)
+                .map_err(|_| KeysError::InvalidSignature)?;
             blob
         }
         KeyKind::Ed25519 => {
@@ -286,7 +296,10 @@ fn parse_rsa_public_key_der(der: &[u8]) -> Result<(&[u8], &[u8]), KeysError> {
         }
         *pos += 1;
         let len = read_len(bytes, pos)?;
-        let end = pos.checked_add(len).filter(|e| *e <= bytes.len()).ok_or_else(|| invalid("DER length out of bounds"))?;
+        let end = pos
+            .checked_add(len)
+            .filter(|e| *e <= bytes.len())
+            .ok_or_else(|| invalid("DER length out of bounds"))?;
         let value = &bytes[*pos..end];
         *pos = end;
         Ok(value)

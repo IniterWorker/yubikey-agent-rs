@@ -55,7 +55,10 @@ fn assuan_getpin_percent_decoding_and_commands() {
         "GETPIN",
         "BYE",
     ] {
-        assert!(recorded.contains(expected), "missing {expected:?} in:\n{recorded}");
+        assert!(
+            recorded.contains(expected),
+            "missing {expected:?} in:\n{recorded}"
+        );
     }
     // SETKEYINFO must precede GETPIN for keychain caching to apply.
     assert!(recorded.find("SETKEYINFO") < recorded.find("GETPIN"));
