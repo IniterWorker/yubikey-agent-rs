@@ -340,6 +340,7 @@ impl DeviceSet {
         self.release_where(|d| d.version_major() >= 5);
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn release_where(&mut self, eligible: impl Fn(&dyn Piv) -> bool) {
         let mut kept: Vec<Box<dyn Piv>> = Vec::new();
         for dev in std::mem::take(&mut self.devices) {
