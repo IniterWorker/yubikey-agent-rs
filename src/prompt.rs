@@ -15,6 +15,8 @@ use crate::device::{DeviceError, PinPrompt};
 
 #[derive(Default)]
 pub struct RealPinPrompt {
+    // Unused on macOS, where the prompt is an osascript dialog.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     program_override: Option<PathBuf>,
 }
 

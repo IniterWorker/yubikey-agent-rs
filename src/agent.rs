@@ -117,9 +117,9 @@ pub async fn run_agent(socket_path: &Path, serial_filter: Option<u32>, slots: Ve
         info!("Consider using the launchd or systemd services.");
     }
 
-    let (session, actor) = build_session(serial_filter, slots);
+    let (session, _actor) = build_session(serial_filter, slots);
     #[cfg(unix)]
-    spawn_sighup_handler(actor);
+    spawn_sighup_handler(_actor);
     serve(socket_path, session).await
 }
 

@@ -1,6 +1,7 @@
 //! Touch notification: warn the user after 5s that the YubiKey is
 //! waiting for a touch (mirrors the Go `time.Timer` around signing).
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
