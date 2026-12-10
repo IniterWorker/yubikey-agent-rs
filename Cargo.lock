@@ -967,6 +967,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "num-bigint"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
+dependencies = [
+ "num-integer",
+ "num-traits",
+]
+
+[[package]]
 name = "num-bigint-dig"
 version = "0.8.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1421,6 +1431,7 @@ dependencies = [
  "pkcs1 0.8.0",
  "pkcs8 0.11.0",
  "rand_core 0.10.1",
+ "sha1",
  "sha2 0.11.3",
  "signature 3.0.0",
  "spki 0.8.1",
@@ -2066,12 +2077,15 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
+ "ecdsa 0.17.1",
  "env_logger",
  "log",
+ "num-bigint",
  "p256 0.14.0",
  "p384 0.14.0",
  "pcsc",
  "rand 0.10.5",
+ "rand_core 0.10.1",
  "rpassword",
  "rsa 0.10.0-rc.19",
  "serde",

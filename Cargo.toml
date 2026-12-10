@@ -18,16 +18,18 @@ path = "src/lib.rs"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+ecdsa = "0.17"
 env_logger = "0.11"
 log = "0.4"
 p256 = { version = "0.14", features = ["ecdsa", "pem"] }
 p384 = { version = "0.14", features = ["ecdsa"] }
 pcsc = "2.9"
 rand = "0.10"
+rand_core = "0.10"
 # Pinned: yubikey 0.9.0-rc.0 requires rsa with the `sha2` feature, which was
 # removed after 0.10.0-rc.19; without an exact pin the resolver picks
 # rsa 0.10.0 final and resolution fails. Also used directly in tests.
-rsa = "=0.10.0-rc.19"
+rsa = { version = "=0.10.0-rc.19", features = ["sha1", "sha2"] }
 rpassword = "7"
 sha1 = "0.11"
 sha2 = "0.11"
@@ -41,6 +43,6 @@ zeroize = "1"
 [target.'cfg(target_os = "macos")'.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
 [dev-dependencies]
+num-bigint = "0.4"
 tempfile = "3"
