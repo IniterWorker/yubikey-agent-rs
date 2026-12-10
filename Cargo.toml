@@ -1,0 +1,46 @@
+[package]
+name = "yubikey-agent"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Seamless ssh-agent for YubiKeys"
+license = "BSD-3-Clause"
+repository = "https://github.com/FiloSottile/yubikey-agent"
+
+[[bin]]
+name = "yubikey-agent"
+path = "src/main.rs"
+
+[lib]
+name = "yubikey_agent"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+env_logger = "0.11"
+log = "0.4"
+p256 = { version = "0.14", features = ["ecdsa", "pem"] }
+p384 = { version = "0.14", features = ["ecdsa"] }
+pcsc = "2.9"
+rand = "0.10"
+# Pinned: yubikey 0.9.0-rc.0 requires rsa with the `sha2` feature, which was
+# removed after 0.10.0-rc.19; without an exact pin the resolver picks
+# rsa 0.10.0 final and resolution fails. Also used directly in tests.
+rsa = "=0.10.0-rc.19"
+rpassword = "7"
+sha1 = "0.11"
+sha2 = "0.11"
+ssh-agent-lib = "0.6"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+x509-cert = { version = "0.3", features = ["builder"] }
+yubikey = "=0.9.0-rc.0"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
