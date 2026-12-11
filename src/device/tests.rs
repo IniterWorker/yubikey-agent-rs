@@ -421,7 +421,10 @@ fn close_all_and_reopen() {
         new_log(),
         new_log(),
     );
-    assert_eq!(set.list_identities().unwrap().len(), 1);
+    // Populate the set without list/sign: on macOS those early-release
+    // YK5 sessions right after the operation (by design), which would
+    // make the device count platform-dependent here.
+    set.ensure_devices().unwrap();
     assert_eq!(set.device_count(), 1);
     assert_eq!(set.close_all(), 1);
     assert_eq!(set.device_count(), 0);
