@@ -9,7 +9,7 @@ First, install a Rust toolchain and the PC/SC development library
 place it in `$PATH`.
 
 ```text
-$ git clone <url-of-this-repository> yubikey-agent-rs && cd yubikey-agent-rs
+$ git clone git@github.com:IniterWorker/yubikey-agent-rs.git && cd yubikey-agent-rs
 $ cargo build --release && sudo cp target/release/yubikey-agent-rs /usr/local/bin/
 ```
 

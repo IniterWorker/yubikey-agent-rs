@@ -22,7 +22,9 @@ You need a Rust toolchain (1.89+) and PC/SC development files:
 | macOS | none (PCSC.framework is built in) |
 | Windows | none (WinSCard is built in); a `pinentry` program at runtime (see below) |
 
-```
+```bash
+git clone git@github.com:IniterWorker/yubikey-agent-rs.git
+cd yubikey-agent-rs
 cargo build --release
 sudo cp target/release/yubikey-agent-rs /usr/local/bin/
 ```
@@ -110,6 +112,123 @@ yubikey-agent-rs -l PATH --slots 9a,9c       # also serve slot 9c
 ```
 
 Setup with more than one YubiKey attached refuses to guess and asks for `--serial` (provisioning is destructive).
+
+### Multiple YubiKeys and SSH configuration
+
+By default, one `yubikey-agent-rs` instance serves every attached YubiKey and every configured slot. It also picks up YubiKeys plugged in after it starts, so no restart is needed when keys are added or removed. List the identities it currently offers with:
+
+```bash
+ssh-add -L
+```
+
+Each identity's comment identifies the physical device and slot:
+
+```text
+ecdsa-sha2-nistp384 AAAA... YubiKey #11111111 PIV Slot 9a
+ecdsa-sha2-nistp256 AAAA... YubiKey #22222222 PIV Slot 9a
+```
+
+OpenSSH offers public keys before requesting a signature, so normally only the key accepted by the server triggers a PIN prompt or touch. With no additional SSH configuration, OpenSSH may try the available identities in agent order.
+
+#### Save each public key
+
+To control which key is used for each host, save the public-key lines separately. These files contain only public keys; private-key operations always remain on the YubiKey.
+
+```bash
+mkdir -p ~/.ssh/yubikeys
+
+ssh-add -L | grep 'YubiKey #11111111 PIV Slot 9a' \
+  > ~/.ssh/yubikeys/work.pub
+
+ssh-add -L | grep 'YubiKey #22222222 PIV Slot 9a' \
+  > ~/.ssh/yubikeys/personal.pub
+```
+
+Replace the serial numbers and slot with those shown by `ssh-add -L` or `ssh-add -l` on your system.
+
+#### Select a key for each host
+
+Use `IdentityFile` to select an identity and `IdentitiesOnly yes` to prevent OpenSSH from offering the other agent identities:
+
+```sshconfig
+Host github-work
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/yubikeys/work.pub
+    IdentitiesOnly yes
+
+Host github-personal
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/yubikeys/personal.pub
+    IdentitiesOnly yes
+
+Host server.example
+    IdentityFile ~/.ssh/yubikeys/work.pub
+    IdentitiesOnly yes
+```
+
+The host aliases also let the same SSH server be used with different keys, for example with separate GitHub accounts:
+
+```bash
+git clone github-work:example/work-repository.git
+git clone github-personal:example/personal-repository.git
+```
+
+#### Run one agent instance per YubiKey
+
+For stricter separation, run one filtered instance per physical key, each on its own socket:
+
+```bash
+yubikey-agent-rs \
+  -l ~/.ssh/yubikey-work.sock \
+  --serial 11111111
+
+yubikey-agent-rs \
+  -l ~/.ssh/yubikey-personal.sock \
+  --serial 22222222
+```
+
+Then select the socket in `~/.ssh/config`:
+
+```sshconfig
+Host work.example
+    IdentityAgent ~/.ssh/yubikey-work.sock
+
+Host personal.example
+    IdentityAgent ~/.ssh/yubikey-personal.sock
+```
+
+When running multiple instances under systemd, give each instance its own socket and `RuntimeDirectory=`. Combining `IdentityAgent` with `IdentityFile` and `IdentitiesOnly yes` is also possible when an instance serves multiple slots.
+
+#### Select among multiple slots
+
+By default the agent serves slot `9a`. To serve additional slots from every selected YubiKey:
+
+```bash
+yubikey-agent-rs -l PATH --slots 9a,9c
+```
+
+To serve one slot from one device only:
+
+```bash
+yubikey-agent-rs -l PATH --serial 11111111 --slots 9c
+```
+
+Each slot appears as a separate identity, such as `YubiKey #11111111 PIV Slot 9a` and `YubiKey #11111111 PIV Slot 9c`. Save the desired identity to a public-key file and select it with `IdentityFile` as shown above.
+
+SSH configuration cannot select an identity by YubiKey serial number or agent comment directly. Use SSH's public-key identity—the `IdentityFile`—or run separate filtered agents and select between them with `IdentityAgent`.
+
+#### Provision multiple YubiKeys
+
+Provision and verify each YubiKey separately. When more than one is attached, setup requires `--serial` because provisioning is destructive:
+
+```bash
+yubikey-agent-rs -setup --serial 11111111
+yubikey-agent-rs -setup --serial 22222222 --slot 9c
+```
+
+Keep the public key printed by each setup run, or retrieve it later with `ssh-add -L` while the relevant YubiKey is attached.
 
 ### Coexisting with other `ssh-agent`s
 

@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 description = "Seamless ssh-agent for YubiKeys"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/IniterWorker/yubikey-agent-rs"
 
 [[bin]]
 name = "yubikey-agent-rs"
