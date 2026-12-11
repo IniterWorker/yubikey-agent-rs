@@ -100,7 +100,7 @@ The module then, declaratively:
 
 Host patterns are OpenSSH globs (`*`, `?`) matched against the host name or IP address as typed; CIDR notation is not supported by OpenSSH client patterns — use globs such as `10.10.*`, or SSH host aliases.
 
-Home Manager users import `inputs.yubikey-agent-rs.homeManagerModules.default` and use the same `services.yubikey-agent-rs` options; public keys and SSH blocks then land in `~/.ssh/yubikey-agent-rs/` and `~/.ssh/config`. The host still needs pcscd (on NixOS: `services.pcscd.enable = true`, or use the NixOS module above which sets it). Other module options include `serial` (single-key restriction), `slots`/`slotLabels` (when not using profiles), `extraArgs`, `environment`, `setSshAuthSock`, and `generateSshConfig`.
+Home Manager users import `inputs.yubikey-agent-rs.homeManagerModules.default` and use the same `services.yubikey-agent-rs` options; public keys and SSH blocks then land in `~/.ssh/yubikey-agent-rs/` and `~/.ssh/config`. The host still needs pcscd (on NixOS: `services.pcscd.enable = true`, or use the NixOS module above which sets it). Other module options include `serial` (single-key restriction), `slots`/`slotLabels` (when not using profiles), `excludeHosts` (patterns handled by another agent/file key, excluded from the default profile), `extraArgs`, `environment`, `setSshAuthSock`, and `generateSshConfig`.
 
 ### Running the agent
 

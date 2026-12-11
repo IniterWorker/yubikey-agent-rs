@@ -61,6 +61,7 @@
                   enable = true;
                   pinentryPackage = pkgs.pinentry-curses;
                   profiles = testProfiles;
+                  excludeHosts = [ "git.k8s.home" ];
                 };
                 system.stateVersion = "24.11";
               }
@@ -80,6 +81,7 @@
                   enable = true;
                   pinentryPackage = pkgs.pinentry-curses;
                   profiles = testProfiles;
+                  excludeHosts = [ "git.k8s.home" ];
                 };
               }
             ];
@@ -110,7 +112,7 @@
                 grep -F '9a=personal,9c=work' "$nixosExecStartPath"
                 grep -F -- '--pinentry-program /nix/store/' "$nixosExecStartPath"
                 grep -F 'Match host git.corp.example,*.corp.example,10.10.*' "$nixosSshConfigPath"
-                grep -F 'Match host !git.corp.example,!*.corp.example,!10.10.*,*' "$nixosSshConfigPath"
+                grep -F 'Match host !git.corp.example,!*.corp.example,!10.10.*,!git.k8s.home,*' "$nixosSshConfigPath"
                 grep -F 'User git' "$nixosSshConfigPath"
                 grep -F 'IdentityFile /etc/yubikey-agent-rs/keys/work-1.pub' "$nixosSshConfigPath"
                 grep -F 'IdentityFile /etc/yubikey-agent-rs/keys/work-2.pub' "$nixosSshConfigPath"

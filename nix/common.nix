@@ -109,6 +109,11 @@ let
   specificPatterns =
     cfg: lib.concatLists (map (p: p.hosts) (lib.filter (p: !p.default) (routedProfiles cfg)));
 
+  # Hosts never claimed by the default profile: its routed counterparts
+  # plus hosts managed completely outside these profiles (another
+  # agent or a file key), whose IdentityFile set must stay exclusive.
+  defaultExcludedPatterns = cfg: (specificPatterns cfg) ++ cfg.excludeHosts;
+
   # One routed block per profile. `pubkeyBase` is the absolute directory the
   # caller installs the public key files into.
   sshBlocks =
@@ -118,9 +123,10 @@ let
       let
         patterns =
           if p.default then
-            # Exclude every routed specific pattern so IdentityFile entries
-            # from the default profile never leak into dedicated streams.
-            map (pattern: "!${pattern}") (specificPatterns cfg) ++ [ "*" ]
+            # Exclude every specifically routed or externally managed
+            # pattern so IdentityFile entries from the default profile
+            # never leak into dedicated streams.
+            map (pattern: "!${pattern}") (defaultExcludedPatterns cfg) ++ [ "*" ]
           else
             p.hosts;
       in
@@ -153,6 +159,7 @@ let
       profiles = profileList cfg;
       slots = map (p: p.slot) profiles;
       specific = lib.concatLists (map (p: p.hosts) (lib.filter (p: !p.default) profiles));
+      excluded = specific ++ cfg.excludeHosts;
     in
     [
       {
@@ -180,8 +187,8 @@ let
         message = "services.yubikey-agent-rs: at most one profile may set default = true.";
       }
       {
-        assertion = lib.length specific == lib.length (lib.unique specific);
-        message = "services.yubikey-agent-rs: the same host pattern may not be routed to two profiles.";
+        assertion = lib.length excluded == lib.length (lib.unique excluded);
+        message = "services.yubikey-agent-rs: host patterns must not repeat across profiles' hosts and excludeHosts.";
       }
       {
         assertion =
@@ -276,6 +283,18 @@ let
           YubiKey, labels identities with the profile name, and (with
           generateSshConfig) routes each profile's hosts to exactly that
           slot's public keys on whichever physical key is plugged in.
+        '';
+      };
+
+      excludeHosts = lib.mkOption {
+        type = lib.types.listOf hostPatternType;
+        default = [ ];
+        example = [ "git.internal.example" ];
+        description = ''
+          OpenSSH host patterns handled outside these profiles (another
+          agent or a file key). They are excluded from the default
+          profile's generated Match block, so the default profile's
+          identities are never offered to them.
         '';
       };
 
