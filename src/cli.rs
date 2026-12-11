@@ -37,6 +37,34 @@ impl FromStr for SlotArg {
         Ok(SlotArg(slot))
     }
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlotLabelArg {
+    pub slot: SlotId,
+    pub label: String,
+}
+
+impl FromStr for SlotLabelArg {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let (slot, label) = s
+            .split_once('=')
+            .ok_or_else(|| format!("slot label must be SLOT=LABEL: {s}"))?;
+        let label = label.trim();
+        if label.is_empty()
+            || label.len() > 48
+            || !label
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+        {
+            return Err(format!("invalid slot label: {s}"));
+        }
+        Ok(Self {
+            slot: SlotArg::from_str(slot)?.0,
+            label: label.to_string(),
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum AlgorithmArg {
@@ -132,6 +160,11 @@ pub struct Cli {
     #[arg(long = "serial", value_name = "SERIAL")]
     pub serial: Option<u32>,
 
+    /// agent: pinentry program to use instead of resolving one from
+    /// gpg-agent.conf / PATH (ignored on macOS)
+    #[arg(long = "pinentry-program", value_name = "PATH")]
+    pub pinentry_program: Option<PathBuf>,
+
     /// agent: comma-separated PIV slots to serve (hex, e.g. 9a,9c)
     #[arg(
         long = "slots",
@@ -141,9 +174,20 @@ pub struct Cli {
     )]
     pub slots: Vec<SlotArg>,
 
-    /// setup: PIV slot to provision (hex)
-    #[arg(long = "slot", default_value = "9a", value_name = "SLOT")]
-    pub slot: SlotArg,
+    /// agent: label for a slot in identity comments, as SLOT=LABEL
+    /// (comma-separated and/or repeated, e.g. 9a=personal,9c=work)
+    #[arg(long = "slot-label", value_delimiter = ',', value_name = "SLOT=LABEL")]
+    pub slot_labels: Vec<SlotLabelArg>,
+
+    /// setup: PIV slot(s) to provision in this run (hex, comma-separated
+    /// and/or repeated, e.g. 9a,9c)
+    #[arg(
+        long = "slot",
+        value_delimiter = ',',
+        default_value = "9a",
+        value_name = "SLOT"
+    )]
+    pub slot: Vec<SlotArg>,
 
     /// setup: key algorithm to generate
     #[arg(long = "algorithm", value_enum, default_value_t = AlgorithmArg::EcdsaP256)]
@@ -161,6 +205,24 @@ pub struct Cli {
 impl Cli {
     pub fn slot_ids(&self) -> Vec<SlotId> {
         self.slots.iter().map(|s| s.0).collect()
+    }
+
+    pub fn slot_label_pairs(&self) -> Vec<(SlotId, String)> {
+        self.slot_labels
+            .iter()
+            .map(|l| (l.slot, l.label.clone()))
+            .collect()
+    }
+
+    /// Setup target slots, in the order given, duplicates removed.
+    pub fn setup_slot_ids(&self) -> Vec<SlotId> {
+        let mut slots: Vec<SlotId> = Vec::new();
+        for slot in self.slot.iter().map(|s| s.0) {
+            if !slots.contains(&slot) {
+                slots.push(slot);
+            }
+        }
+        slots
     }
 }
 

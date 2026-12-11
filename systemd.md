@@ -3,6 +3,10 @@
 Note: this is usually only necessary in case your distribution doesn't already
 provide a yubikey-agent-rs as a package.
 
+NixOS users do not need this manual setup: import the flake's
+`nixosModules.default` and set `services.yubikey-agent-rs.enable = true`
+(see the README's "NixOS and Home Manager" section).
+
 First, install a Rust toolchain and the PC/SC development library
 (`libpcsclite-dev` on Debian/Ubuntu, `pcsclite` on Arch; Nix users can use
 `nix build` / `nix develop` from this repo's flake), build `yubikey-agent-rs` and
@@ -15,11 +19,15 @@ $ cargo build --release && sudo cp target/release/yubikey-agent-rs /usr/local/bi
 
 Make sure you have a `pinentry` program that works for you (terminal-based or graphical) in `$PATH`.
 
-Use `yubikey-agent-rs -setup` to create a new key on the YubiKey.
+Use `yubikey-agent-rs -setup` to create a new key on the YubiKey. To provision
+several dedicated slots in one run (for example personal on `9a`, work on `9c`):
 
 ```text
-$ yubikey-agent-rs -setup
+$ yubikey-agent-rs -setup --slot 9a,9c --slot-label 9a=personal,9c=work
 ```
+
+When serving more than slot `9a`, extend the unit's `ExecStart=` with the same
+slots/labels, for example `--slots 9a,9c --slot-label 9a=personal,9c=work`.
 
 Then, create a systemd user service at `~/.config/systemd/user/yubikey-agent-rs.service`
 with the contents of [yubikey-agent-rs.service](contrib/systemd/user/yubikey-agent-rs.service).

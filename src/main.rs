@@ -44,6 +44,8 @@ fn main() {
         &socket_path,
         args.serial,
         args.slot_ids(),
+        args.slot_label_pairs(),
+        args.pinentry_program.clone(),
     )) {
         eprintln!("{e:#}");
         exit(1);

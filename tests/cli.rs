@@ -3,7 +3,7 @@ use yubikey::piv::SlotId;
 
 use std::str::FromStr;
 use yubikey_agent_rs::cli::{
-    AlgorithmArg, Cli, PinPolicyArg, SlotArg, TouchPolicyArg, normalize_argv,
+    AlgorithmArg, Cli, PinPolicyArg, SlotArg, SlotLabelArg, TouchPolicyArg, normalize_argv,
 };
 
 fn try_parse(args: &[&str]) -> Result<Cli, clap::Error> {
@@ -22,7 +22,7 @@ fn defaults_are_classic() {
     assert!(!cli.really_delete_all_piv_keys);
     assert_eq!(cli.serial, None);
     assert_eq!(cli.slot_ids(), vec![SlotId::Authentication]);
-    assert_eq!(cli.slot.0, SlotId::Authentication);
+    assert_eq!(cli.setup_slot_ids(), vec![SlotId::Authentication]);
     assert_eq!(cli.algorithm, AlgorithmArg::EcdsaP256);
     assert_eq!(cli.pin_policy, PinPolicyArg::Once);
     assert_eq!(cli.touch_policy, TouchPolicyArg::Always);
@@ -44,11 +44,29 @@ fn slots_and_new_flags() {
         "/tmp/x.sock",
         "--serial",
         "22729491",
+        "--pinentry-program",
+        "/nix/store/x/bin/pinentry",
         "--slots",
         "9a,9c,82",
+        "--slot-label",
+        "9a=personal,9c=work",
+        "--slot-label",
+        "82=backup admin",
     ])
     .unwrap();
     assert_eq!(cli.serial, Some(22729491));
+    assert_eq!(
+        cli.pinentry_program.as_deref(),
+        Some(std::path::Path::new("/nix/store/x/bin/pinentry"))
+    );
+    assert_eq!(
+        cli.slot_label_pairs(),
+        vec![
+            (SlotId::Authentication, "personal".to_string()),
+            (SlotId::Signature, "work".to_string()),
+            (cli.slot_ids()[2], "backup admin".to_string()),
+        ]
+    );
     let slots = cli.slot_ids();
     assert_eq!(slots.len(), 3);
     assert_eq!(slots[0], SlotId::Authentication);
@@ -58,7 +76,9 @@ fn slots_and_new_flags() {
     let cli = try_parse(&[
         "--setup",
         "--slot",
-        "9d",
+        "9a,9c",
+        "--slot",
+        "9a",
         "--algorithm",
         "rsa4096",
         "--pin-policy",
@@ -67,7 +87,10 @@ fn slots_and_new_flags() {
         "cached",
     ])
     .unwrap();
-    assert_eq!(cli.slot.0, SlotId::KeyManagement);
+    assert_eq!(
+        cli.setup_slot_ids(),
+        vec![SlotId::Authentication, SlotId::Signature]
+    );
     assert_eq!(cli.algorithm, AlgorithmArg::Rsa4096);
 }
 
@@ -82,6 +105,20 @@ fn slot_parser_rejects() {
     for good in ["9a", "9C", "9d", "9e", "82", "95"] {
         assert!(SlotArg::from_str(good).is_ok(), "slot {good:?} must parse");
     }
+}
+
+#[test]
+fn slot_label_parser() {
+    let label = SlotLabelArg::from_str("9c=work").unwrap();
+    assert_eq!(label.slot, SlotId::Signature);
+    assert_eq!(label.label, "work");
+    for bad in ["9c", "9c=", "9c=work!", "f9=work", "=work"] {
+        assert!(
+            SlotLabelArg::from_str(bad).is_err(),
+            "slot label {bad:?} must be rejected"
+        );
+    }
+    assert!(try_parse(&["-l", "/tmp/x.sock", "--slot-label", "9a=bad!"]).is_err());
 }
 
 #[test]

@@ -220,6 +220,7 @@ pub struct DeviceSet {
     factory: Box<dyn DeviceFactory>,
     serial_filter: Option<u32>,
     slots: Vec<SlotId>,
+    slot_labels: Vec<(SlotId, String)>,
     prompt: Box<dyn PinPrompt>,
     notifier: Box<dyn TouchNotify>,
     ever_connected: bool,
@@ -238,10 +239,27 @@ impl DeviceSet {
             factory,
             serial_filter,
             slots,
+            slot_labels: Vec::new(),
             prompt,
             notifier,
             ever_connected: false,
         }
+    }
+
+    /// Attach human-readable labels to slots; they appear in identity
+    /// comments (e.g. `PIV Slot 9c (work)`), regardless of which physical
+    /// (primary or backup) YubiKey currently provides that slot.
+    pub fn with_slot_labels(mut self, slot_labels: Vec<(SlotId, String)>) -> Self {
+        self.slot_labels = slot_labels;
+        self
+    }
+
+    fn identity_comment(&self, serial: u32, slot: SlotId) -> String {
+        let mut comment = format!("YubiKey #{serial} PIV Slot {:02x}", u8::from(slot));
+        if let Some((_, label)) = self.slot_labels.iter().find(|(s, _)| *s == slot) {
+            comment.push_str(&format!(" ({label})"));
+        }
+        comment
     }
 
     /// Reconcile the cached device set with what is currently attached:
@@ -379,7 +397,7 @@ impl DeviceSet {
             keys.into_iter()
                 .map(|k| Identity {
                     credential: PublicCredential::Key(k.key_data),
-                    comment: format!("YubiKey #{} PIV Slot {:02x}", k.serial, u8::from(k.slot)),
+                    comment: self.identity_comment(k.serial, k.slot),
                 })
                 .collect()
         });

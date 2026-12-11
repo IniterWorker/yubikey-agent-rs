@@ -82,7 +82,7 @@ fn setup_inner(cli: &Cli) -> i32 {
         return fatal("Re-run with --serial <serial> to pick the YubiKey to set up.");
     }
     let mut yk = candidates.remove(0);
-    let slot: SlotId = cli.slot.0;
+    let slots = cli.setup_slot_ids();
 
     // --- optional reset, then fall through into setup ---
     if cli.really_delete_all_piv_keys
@@ -91,20 +91,27 @@ fn setup_inner(cli: &Cli) -> i32 {
         return code;
     }
 
-    // --- refuse if the slot already holds a certificate ---
-    match Certificate::read(yk.get_mut(), slot) {
-        Ok(_) => {
-            eprintln!("‼️  This YubiKey looks already setup");
-            eprintln!();
-            eprintln!("If you want to wipe all PIV keys and start fresh,");
-            return fatal("use --really-delete-all-piv-keys ⚠️");
-        }
-        Err(yubikey::Error::InvalidObject) => {}
-        Err(e) => {
-            return fatal(&format!(
-                "Failed to access slot {:02x}: {e}",
-                u8::from(slot)
-            ));
+    // --- refuse if any target slot already holds a certificate ---
+    // Check every slot before changing any credential, so a multi-slot
+    // run fails before mutating the device.
+    for slot in &slots {
+        match Certificate::read(yk.get_mut(), *slot) {
+            Ok(_) => {
+                eprintln!(
+                    "‼️  This YubiKey looks already setup (slot {:02x} is in use)",
+                    u8::from(*slot)
+                );
+                eprintln!();
+                eprintln!("If you want to wipe all PIV keys and start fresh,");
+                return fatal("use --really-delete-all-piv-keys ⚠️");
+            }
+            Err(yubikey::Error::InvalidObject) => {}
+            Err(e) => {
+                return fatal(&format!(
+                    "Failed to access slot {:02x}: {e}",
+                    u8::from(*slot)
+                ));
+            }
         }
     }
 
@@ -172,53 +179,88 @@ fn setup_inner(cli: &Cli) -> i32 {
         return remediation("PUK");
     }
 
-    // --- generate the key on-device ---
-    let spki = match yubikey::piv::generate(
-        yk.get_mut(),
-        slot,
-        cli.algorithm.into(),
-        cli.pin_policy.into(),
-        cli.touch_policy.into(),
-    ) {
-        Ok(spki) => spki,
-        Err(yubikey::Error::NotSupported) => {
-            return fatal(
-                "Failed to generate key: not supported (algorithm requires newer YubiKey firmware)",
-            );
-        }
-        Err(e) => return fatal(&format!("Failed to generate key: {e}")),
-    };
+    // --- generate one key + certificate per target slot ---
+    let mut authorized_keys: Vec<(SlotId, String)> = Vec::new();
+    for slot in &slots {
+        let slot_hex = format!("{:02x}", u8::from(*slot));
+        let spki = match yubikey::piv::generate(
+            yk.get_mut(),
+            *slot,
+            cli.algorithm.into(),
+            cli.pin_policy.into(),
+            cli.touch_policy.into(),
+        ) {
+            Ok(spki) => spki,
+            Err(yubikey::Error::NotSupported) => {
+                return fatal(&format!(
+                    "Failed to generate key in slot {slot_hex}: not supported (algorithm requires newer YubiKey firmware)"
+                ));
+            }
+            Err(e) => return fatal(&format!("Failed to generate key in slot {slot_hex}: {e}")),
+        };
 
-    // --- certificate carrying the public key ---
-    let der = match crate::cert::build_setup_certificate(&spki, crate::VERSION) {
-        Ok(der) => der,
-        Err(e) => return fatal(&format!("Failed to generate certificate: {e}")),
-    };
-    let cert = match Certificate::from_bytes(der) {
-        Ok(cert) => cert,
-        Err(e) => return fatal(&format!("Failed to parse certificate: {e}")),
-    };
-    if let Err(e) = cert.write(yk.get_mut(), slot, CertInfo::Uncompressed) {
-        return fatal(&format!("Failed to store certificate: {e}"));
+        // --- certificate carrying the public key ---
+        let der = match crate::cert::build_setup_certificate(&spki, crate::VERSION) {
+            Ok(der) => der,
+            Err(e) => {
+                return fatal(&format!(
+                    "Failed to generate certificate for slot {slot_hex}: {e}"
+                ));
+            }
+        };
+        let cert = match Certificate::from_bytes(der) {
+            Ok(cert) => cert,
+            Err(e) => {
+                return fatal(&format!(
+                    "Failed to parse certificate for slot {slot_hex}: {e}"
+                ));
+            }
+        };
+        if let Err(e) = cert.write(yk.get_mut(), *slot, CertInfo::Uncompressed) {
+            return fatal(&format!(
+                "Failed to store certificate in slot {slot_hex}: {e}"
+            ));
+        }
+
+        let ssh_key = match pubkey_from_spki(&spki.owned_to_ref()) {
+            Ok((key_data, _)) => ssh_public_key(&key_data),
+            Err(e) => {
+                return fatal(&format!(
+                    "Failed to generate public key for slot {slot_hex}: {e}"
+                ));
+            }
+        };
+        let authorized = match ssh_key.to_openssh() {
+            Ok(line) => line,
+            Err(e) => {
+                return fatal(&format!(
+                    "Failed to generate public key for slot {slot_hex}: {e}"
+                ));
+            }
+        };
+        authorized_keys.push((*slot, authorized));
     }
 
     // --- report ---
-    let ssh_key = match pubkey_from_spki(&spki.owned_to_ref()) {
-        Ok((key_data, _)) => ssh_public_key(&key_data),
-        Err(e) => return fatal(&format!("Failed to generate public key: {e}")),
-    };
-    let authorized = match ssh_key.to_openssh() {
-        Ok(line) => line,
-        Err(e) => return fatal(&format!("Failed to generate public key: {e}")),
-    };
-
+    let slot_labels = cli.slot_label_pairs();
     println!();
     println!("✅ Done! This YubiKey is secured and ready to use.");
     println!("🤏 When the YubiKey blinks, touch it to authorize the login.");
     println!();
-    println!("🔑 Here's your new shiny SSH public key:");
-    println!("{authorized}");
-    println!();
+    if authorized_keys.len() == 1 {
+        println!("🔑 Here's your new shiny SSH public key:");
+        println!("{}", authorized_keys[0].1);
+    } else {
+        println!("🔑 Here are your new shiny SSH public keys:");
+        for (slot, authorized) in &authorized_keys {
+            println!();
+            match slot_labels.iter().find(|(s, _)| s == slot) {
+                Some((_, label)) => println!("Slot {:02x} ({label}):", u8::from(*slot)),
+                None => println!("Slot {:02x}:", u8::from(*slot)),
+            }
+            println!("{authorized}");
+        }
+    }
     println!("Next steps: ensure yubikey-agent-rs is running via launchd/systemd/...,");
     println!("set the SSH_AUTH_SOCK environment variable, and test with \"ssh-add -L\"");
     println!();

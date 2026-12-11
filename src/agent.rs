@@ -2,7 +2,7 @@
 //! agent-mode server loop (socket lifecycle + SIGHUP release).
 
 use std::io::IsTerminal;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use log::{error, info};
@@ -79,14 +79,21 @@ impl Session for AgentSession {
 pub fn build_session(
     serial_filter: Option<u32>,
     slots: Vec<SlotId>,
+    slot_labels: Vec<(SlotId, String)>,
+    pinentry_program: Option<PathBuf>,
 ) -> (AgentSession, ActorHandle) {
+    let prompt = match pinentry_program {
+        Some(program) => RealPinPrompt::with_program_override(program),
+        None => RealPinPrompt::new(),
+    };
     let set = DeviceSet::new(
         Box::new(PcscFactory),
         serial_filter,
         slots,
-        Box::new(RealPinPrompt::new()),
+        Box::new(prompt),
         Box::new(TouchNotifier::new()),
-    );
+    )
+    .with_slot_labels(slot_labels);
     let actor = ActorHandle::spawn(set);
     (AgentSession::new(actor.clone()), actor)
 }
@@ -117,6 +124,8 @@ pub async fn run_agent(
     socket_path: &Path,
     serial_filter: Option<u32>,
     slots: Vec<SlotId>,
+    slot_labels: Vec<(SlotId, String)>,
+    pinentry_program: Option<PathBuf>,
 ) -> Result<()> {
     if std::io::stdin().is_terminal() {
         info!("Warning: yubikey-agent-rs is meant to run as a background daemon.");
@@ -124,7 +133,7 @@ pub async fn run_agent(
         info!("Consider using the launchd or systemd services.");
     }
 
-    let (session, _actor) = build_session(serial_filter, slots);
+    let (session, _actor) = build_session(serial_filter, slots, slot_labels, pinentry_program);
     #[cfg(unix)]
     spawn_sighup_handler(_actor);
     serve(socket_path, session).await

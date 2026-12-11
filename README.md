@@ -31,13 +31,76 @@ cargo build --release
 sudo cp target/release/yubikey-agent-rs /usr/local/bin/
 ```
 
-Nix users can use the provided flake: `nix build` produces the binary, and `nix develop` opens a shell with the full toolchain (Rust, pcsclite, `ykman`, OpenSSH).
+Nix users can use the provided flake without a checkout: `nix run github:IniterWorker/yubikey-agent-rs -- -setup` provisions a key, `nix build` in a checkout produces the binary, and `nix develop` opens a shell with the full toolchain (Rust, pcsclite, `ykman`, OpenSSH). NixOS and Home Manager users should prefer the modules below.
 
 Then, with a fresh (or reset) YubiKey plugged in:
 
 ```
 yubikey-agent-rs -setup # generate a new key on the YubiKey
 ```
+
+### NixOS and Home Manager
+
+The flake provides `nixosModules.default`, `homeManagerModules.default`, `overlays.default` (adding `pkgs.yubikey-agent-rs`), `packages.<system>.default`, and `apps.<system>.default`.
+
+Add the flake input (with `inputs.nixpkgs.follows = "nixpkgs"`), import the NixOS module, and enable the service:
+
+```nix
+{
+  imports = [ inputs.yubikey-agent-rs.nixosModules.default ];
+
+  services.yubikey-agent-rs = {
+    enable = true;
+    # Optional. When unset, the module uses programs.gnupg.agent.pinentryPackage.
+    pinentryPackage = pkgs.pinentry-qt;
+  };
+}
+```
+
+This installs the package, enables `pcscd` with the CCID driver and udev rules, starts one hardened systemd **user** service per login, and points `SSH_AUTH_SOCK` at `$XDG_RUNTIME_DIR/yubikey-agent-rs/yubikey-agent-rs.sock`. No `--serial` is set by default: the agent serves every attached YubiKey and picks up keys plugged in later.
+
+#### Dedicated streams with profiles (personal/work, primary/backup)
+
+Provision each physical YubiKey with the **same slot layout** — both slots in one run:
+
+```bash
+yubikey-agent-rs -setup --slot 9a,9c --slot-label 9a=personal,9c=work
+# With several keys attached, add --serial <serial> for the key being provisioned.
+```
+
+Setup prints one public key per slot, headed by its label. Put every physical key's line (primary first, then backups) into that profile's `publicKeys`, and authorize **every** listed key on the target servers/accounts:
+
+```nix
+services.yubikey-agent-rs.profiles = {
+  personal = {
+    slot = "9a";
+    default = true; # every host not routed elsewhere
+    publicKeys = [
+      "ecdsa-sha2-nistp256 AAAA_REPLACE_WITH_PRIMARY_9A"
+      "ecdsa-sha2-nistp256 AAAA_REPLACE_WITH_BACKUP_9A"
+    ];
+  };
+  work = {
+    slot = "9c";
+    hosts = [ "git.corp.example" "*.corp.example" "10.10.*" ];
+    user = "git";
+    publicKeys = [
+      "ecdsa-sha2-nistp256 AAAA_REPLACE_WITH_PRIMARY_9C"
+      "ecdsa-sha2-nistp256 AAAA_REPLACE_WITH_BACKUP_9C"
+    ];
+  };
+};
+```
+
+The module then, declaratively:
+
+* runs **one** agent serving `--slots 9a,9c` from **all** attached YubiKeys (no serial filter), so unplugging the primary and plugging in a backup needs no restart or reconfiguration;
+* labels identities by profile regardless of the physical key, e.g. `YubiKey #22729491 PIV Slot 9c (work)` in `ssh-add -l`;
+* installs each public key as a file and generates SSH `Match` blocks with `IdentityAgent`, `IdentitiesOnly yes`, and one `IdentityFile` per physical key. OpenSSH offers them in order and signs with whichever key is plugged in. The default profile's block excludes every specifically routed pattern, so personal identities are not offered to work hosts.
+
+Host patterns are OpenSSH globs (`*`, `?`) matched against the host name or IP address as typed; CIDR notation is not supported by OpenSSH client patterns — use globs such as `10.10.*`, or SSH host aliases.
+
+Home Manager users import `inputs.yubikey-agent-rs.homeManagerModules.default` and use the same `services.yubikey-agent-rs` options; public keys and SSH blocks then land in `~/.ssh/yubikey-agent-rs/` and `~/.ssh/config`. The host still needs pcscd (on NixOS: `services.pcscd.enable = true`, or use the NixOS module above which sets it). Other module options include `serial` (single-key restriction), `slots`/`slotLabels` (when not using profiles), `extraArgs`, `environment`, `setSshAuthSock`, and `generateSshConfig`.
 
 ### Running the agent
 
@@ -102,15 +165,17 @@ To start at login, create a Task Scheduler task ("At log on" trigger) running `y
 ```
 yubikey-agent-rs -setup --algorithm ecdsa-p384   # or rsa2048, rsa3072, rsa4096, ed25519
 yubikey-agent-rs -setup --slot 9d --pin-policy always --touch-policy cached
+yubikey-agent-rs -setup --slot 9a,9c --slot-label 9a=personal,9c=work # both slots, one run
 ```
 
-RSA-3072/4096 and Ed25519 require firmware 5.7 or newer. On-device RSA-4096 generation takes up to a minute.
+RSA-3072/4096 and Ed25519 require firmware 5.7 or newer. On-device RSA-4096 generation takes up to a minute. Multi-slot setup checks that every target slot is empty before changing any credential, then generates one key + certificate per slot with the chosen algorithm/policies and prints each public key under its slot/label heading.
 
 The agent serves **all attached YubiKeys** by default and picks up keys plugged in after it started:
 
 ```
 yubikey-agent-rs -l PATH --serial 12345678   # only this YubiKey
-yubikey-agent-rs -l PATH --slots 9a,9c       # also serve slot 9c
+yubikey-agent-rs -l PATH --slots 9a,9c --slot-label 9a=personal,9c=work # labeled slots
+yubikey-agent-rs -l PATH --pinentry-program /path/to/pinentry           # explicit pinentry
 ```
 
 Setup with more than one YubiKey attached refuses to guess and asks for `--serial` (provisioning is destructive).
@@ -123,11 +188,12 @@ By default, one `yubikey-agent-rs` instance serves every attached YubiKey and ev
 ssh-add -L
 ```
 
-Each identity's comment identifies the physical device and slot:
+Each identity's comment identifies the physical device and slot, plus the slot label when `--slot-label` (or a Nix profile) is used:
 
 ```text
-ecdsa-sha2-nistp384 AAAA... YubiKey #11111111 PIV Slot 9a
-ecdsa-sha2-nistp256 AAAA... YubiKey #22222222 PIV Slot 9a
+ecdsa-sha2-nistp384 AAAA... YubiKey #11111111 PIV Slot 9a (personal)
+ecdsa-sha2-nistp256 AAAA... YubiKey #22222222 PIV Slot 9a (personal)
+ecdsa-sha2-nistp256 AAAA... YubiKey #22222222 PIV Slot 9c (work)
 ```
 
 OpenSSH offers public keys before requesting a signature, so normally only the key accepted by the server triggers a PIN prompt or touch. With no additional SSH configuration, OpenSSH may try the available identities in agent order.
@@ -177,6 +243,20 @@ git clone github-work:example/work-repository.git
 git clone github-personal:example/personal-repository.git
 ```
 
+#### Primary and backup YubiKeys for the same stream
+
+Give the primary and backup keys the same slot layout, save each physical key's public-key line for a slot to its own file, authorize all of them on the server, and list every file for that stream (primary first). OpenSSH tries them in order and signs with whichever key is plugged in — swapping keys needs no SSH or agent reconfiguration (do not set `--serial`):
+
+```sshconfig
+Match host git.corp.example,*.corp.example,10.10.*
+    User git
+    IdentityFile ~/.ssh/yubikeys/work-primary.pub
+    IdentityFile ~/.ssh/yubikeys/work-backup.pub
+    IdentitiesOnly yes
+```
+
+The NixOS/Home Manager `profiles` options above generate exactly this (plus a default-profile block excluding the routed patterns).
+
 #### Run one agent instance per YubiKey
 
 For stricter separation, run one filtered instance per physical key, each on its own socket:
@@ -223,14 +303,14 @@ SSH configuration cannot select an identity by YubiKey serial number or agent co
 
 #### Provision multiple YubiKeys
 
-Provision and verify each YubiKey separately. When more than one is attached, setup requires `--serial` because provisioning is destructive:
+Provision and verify each YubiKey separately, using the same slot layout on each so backup keys are drop-in replacements. When more than one is attached, setup requires `--serial` because provisioning is destructive:
 
 ```bash
-yubikey-agent-rs -setup --serial 11111111
-yubikey-agent-rs -setup --serial 22222222 --slot 9c
+yubikey-agent-rs -setup --serial 11111111 --slot 9a,9c --slot-label 9a=personal,9c=work
+yubikey-agent-rs -setup --serial 22222222 --slot 9a,9c --slot-label 9a=personal,9c=work
 ```
 
-Keep the public key printed by each setup run, or retrieve it later with `ssh-add -L` while the relevant YubiKey is attached.
+Keep the public keys printed by each setup run (one per slot), or retrieve them later with `ssh-add -L` while the relevant YubiKey is attached. Every physical key's public keys must be authorized wherever they should work.
 
 ### Coexisting with other `ssh-agent`s
 

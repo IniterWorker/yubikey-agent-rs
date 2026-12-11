@@ -372,6 +372,45 @@ fn multi_device_order_and_filter() {
 }
 
 #[test]
+fn slot_labels_appear_in_comments_across_devices() {
+    let primary = make_state(4242, 3, true, new_log());
+    primary
+        .lock()
+        .unwrap()
+        .certs
+        .insert(0x9c, spki_for_scalar(9));
+    let backup = make_state(9000, 5, true, new_log());
+    backup
+        .lock()
+        .unwrap()
+        .certs
+        .insert(0x9c, spki_for_scalar(11));
+    let mut set = make_set(
+        vec![backup, primary],
+        vec![SlotId::Authentication, SlotId::Signature],
+        None,
+        Ok(b"123456".to_vec()),
+        new_log(),
+        new_log(),
+    )
+    .with_slot_labels(vec![
+        (SlotId::Authentication, "personal".to_string()),
+        (SlotId::Signature, "work".to_string()),
+    ]);
+    let ids = set.list_identities().unwrap();
+    let comments: Vec<&str> = ids.iter().map(|i| i.comment.as_str()).collect();
+    assert_eq!(
+        comments,
+        vec![
+            "YubiKey #4242 PIV Slot 9a (personal)",
+            "YubiKey #4242 PIV Slot 9c (work)",
+            "YubiKey #9000 PIV Slot 9a (personal)",
+            "YubiKey #9000 PIV Slot 9c (work)",
+        ]
+    );
+}
+
+#[test]
 fn close_all_and_reopen() {
     let state = make_state(4242, 3, true, new_log());
     let mut set = make_set(
