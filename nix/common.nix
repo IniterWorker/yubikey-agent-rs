@@ -8,6 +8,27 @@ let
   slotType = lib.types.strMatching slotRegex;
   hostPatternType = lib.types.strMatching "[^,! ]+";
 
+  aliasType = lib.types.submodule {
+    options = {
+      hostName = lib.mkOption {
+        type = lib.types.str;
+        example = "github.com";
+        description = "Real host name this SSH alias connects to.";
+      };
+      user = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "git";
+        description = "Remote user for this alias (defaults to the profile's user).";
+      };
+      port = lib.mkOption {
+        type = lib.types.nullOr lib.types.port;
+        default = null;
+        description = "Remote port for this alias.";
+      };
+    };
+  };
+
   profileType = lib.types.submodule {
     options = {
       slot = lib.mkOption {
@@ -32,6 +53,28 @@ let
           globs matched against the target host name or IP address as given
           on the ssh command line (CIDR notation is not supported by
           OpenSSH client patterns; use globs such as "10.10.*").
+        '';
+      };
+
+      aliases = lib.mkOption {
+        type = lib.types.attrsOf aliasType;
+        default = { };
+        example = lib.literalExpression ''
+          {
+            github-work = {
+              hostName = "github.com";
+              user = "git";
+            };
+          }
+        '';
+        description = ''
+          SSH host aliases routed to this profile, for services where
+          several accounts share one host name (for example personal and
+          work GitHub accounts on github.com). Each alias generates a
+          Host block plus a Match originalhost block selecting exactly
+          this profile's keys, and the default profile excludes these
+          aliases. Use the alias in place of the host name, e.g.
+          `git clone git@github-work:org/repo.git`.
         '';
       };
 
@@ -70,7 +113,10 @@ let
   profileList = cfg: lib.mapAttrsToList (name: profile: profile // { inherit name; }) cfg.profiles;
 
   routedProfiles =
-    cfg: lib.filter (p: p.publicKeys != [ ] && (p.default || p.hosts != [ ])) (profileList cfg);
+    cfg:
+    lib.filter (p: p.publicKeys != [ ] && (p.default || p.hosts != [ ] || p.aliases != { })) (
+      profileList cfg
+    );
 
   effectiveSlots =
     cfg: if cfg.profiles == { } then cfg.slots else lib.unique (map (p: p.slot) (profileList cfg));
@@ -114,13 +160,31 @@ let
   # agent or a file key), whose IdentityFile set must stay exclusive.
   defaultExcludedPatterns = cfg: (specificPatterns cfg) ++ cfg.excludeHosts;
 
-  # One routed block per profile. `pubkeyBase` is the absolute directory the
-  # caller installs the public key files into.
+  sshAliasBlocks =
+    cfg:
+    lib.concatMap (
+      p:
+      lib.mapAttrsToList (alias: a: {
+        inherit alias;
+        inherit (a) hostName port;
+        user = if a.user != null then a.user else p.user;
+        profile = p.name;
+      }) p.aliases
+    ) (routedProfiles cfg);
+
+  # Routed identity blocks per profile: a Match host block for
+  # hosts/default plus a Match originalhost block for aliases sharing a
+  # canonical host name with other accounts. `pubkeyBase` is the absolute
+  # directory the caller installs the public key files into.
   sshBlocks =
     cfg: pubkeyBase:
-    map (
+    let
+      aliases = map (b: b.alias) (sshAliasBlocks cfg);
+    in
+    lib.concatMap (
       p:
       let
+        identityFiles = lib.imap0 (i: _: "${pubkeyBase}/${publicKeyFileName p.name i}") p.publicKeys;
         patterns =
           if p.default then
             # Exclude every specifically routed or externally managed
@@ -129,11 +193,22 @@ let
             map (pattern: "!${pattern}") (defaultExcludedPatterns cfg) ++ [ "*" ]
           else
             p.hosts;
+        defaultHeader =
+          "Match host ${lib.concatStringsSep "," patterns}"
+          +
+            lib.optionalString (p.default && aliases != [ ])
+              " originalhost ${lib.concatStringsSep "," (map (alias: "!${alias}") aliases ++ [ "*" ])}";
       in
-      {
+      lib.optional (p.default || p.hosts != [ ]) {
         inherit (p) name user;
-        header = "Match host ${lib.concatStringsSep "," patterns}";
-        identityFiles = lib.imap0 (i: _: "${pubkeyBase}/${publicKeyFileName p.name i}") p.publicKeys;
+        header = defaultHeader;
+        inherit identityFiles;
+      }
+      ++ lib.optional (p.aliases != { }) {
+        name = "${p.name}-alias";
+        inherit (p) user;
+        header = "Match originalhost ${lib.concatStringsSep "," (lib.attrNames p.aliases)}";
+        inherit identityFiles;
       }
     ) (routedProfiles cfg);
 
@@ -149,9 +224,23 @@ let
       ++ map (file: "  IdentityFile ${file}") block.identityFiles
     );
 
+  renderSshAliasBlock =
+    block:
+    lib.concatStringsSep "\n" (
+      [
+        "Host ${block.alias}"
+        "  HostName ${block.hostName}"
+      ]
+      ++ lib.optional (block.user != null) "  User ${block.user}"
+      ++ lib.optional (block.port != null) "  Port ${toString block.port}"
+    );
+
   renderSshConfig =
     cfg: pubkeyBase: identityAgent:
-    lib.concatMapStringsSep "\n\n" (renderSshBlock identityAgent) (sshBlocks cfg pubkeyBase) + "\n";
+    lib.concatMapStringsSep "\n\n" renderSshAliasBlock (sshAliasBlocks cfg)
+    + lib.optionalString (sshAliasBlocks cfg != [ ]) "\n\n"
+    + lib.concatMapStringsSep "\n\n" (renderSshBlock identityAgent) (sshBlocks cfg pubkeyBase)
+    + "\n";
 
   assertions =
     cfg:
@@ -160,6 +249,7 @@ let
       slots = map (p: p.slot) profiles;
       specific = lib.concatLists (map (p: p.hosts) (lib.filter (p: !p.default) profiles));
       excluded = specific ++ cfg.excludeHosts;
+      aliases = lib.concatMap (p: lib.attrNames p.aliases) profiles;
     in
     [
       {
@@ -191,10 +281,18 @@ let
         message = "services.yubikey-agent-rs: host patterns must not repeat across profiles' hosts and excludeHosts.";
       }
       {
+        assertion = lib.length aliases == lib.length (lib.unique aliases);
+        message = "services.yubikey-agent-rs: each SSH alias may belong to only one profile.";
+      }
+      {
+        assertion = lib.all (alias: builtins.match profileNameRegex alias != null) aliases;
+        message = "services.yubikey-agent-rs: SSH alias names must match ${profileNameRegex}.";
+      }
+      {
         assertion =
           !cfg.generateSshConfig
-          || lib.all (p: (p.default || p.hosts != [ ]) -> p.publicKeys != [ ]) profiles;
-        message = "services.yubikey-agent-rs: profiles with hosts or default = true need publicKeys (primary + backup keys) so ssh can select the right slot; or set generateSshConfig = false.";
+          || lib.all (p: (p.default || p.hosts != [ ] || p.aliases != { }) -> p.publicKeys != [ ]) profiles;
+        message = "services.yubikey-agent-rs: profiles with hosts, aliases or default = true need publicKeys (primary + backup keys) so ssh can select the right slot; or set generateSshConfig = false.";
       }
       {
         assertion = effectiveSlots cfg != [ ];
@@ -371,6 +469,7 @@ in
     renderSshBlock
     renderSshConfig
     routedProfiles
+    sshAliasBlocks
     sshBlocks
     ;
 }

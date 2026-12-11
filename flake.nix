@@ -40,6 +40,10 @@
             "*.corp.example"
             "10.10.*"
           ];
+          aliases.github-work = {
+            hostName = "github.com";
+            user = "git";
+          };
           user = "git";
           publicKeys = [
             "ecdsa-sha2-nistp256 AAAA-work-primary"
@@ -112,7 +116,9 @@
                 grep -F '9a=personal,9c=work' "$nixosExecStartPath"
                 grep -F -- '--pinentry-program /nix/store/' "$nixosExecStartPath"
                 grep -F 'Match host git.corp.example,*.corp.example,10.10.*' "$nixosSshConfigPath"
-                grep -F 'Match host !git.corp.example,!*.corp.example,!10.10.*,!git.k8s.home,*' "$nixosSshConfigPath"
+                grep -F 'Host github-work' "$nixosSshConfigPath"
+                grep -F 'Match originalhost github-work' "$nixosSshConfigPath"
+                grep -F 'Match host !git.corp.example,!*.corp.example,!10.10.*,!git.k8s.home,* originalhost !github-work,*' "$nixosSshConfigPath"
                 grep -F 'User git' "$nixosSshConfigPath"
                 grep -F 'IdentityFile /etc/yubikey-agent-rs/keys/work-1.pub' "$nixosSshConfigPath"
                 grep -F 'IdentityFile /etc/yubikey-agent-rs/keys/work-2.pub' "$nixosSshConfigPath"
@@ -123,6 +129,9 @@
                 grep -F -- '--slot-label' "$hmUnitTextPath"
                 grep -F '9a=personal,9c=work' "$hmUnitTextPath"
                 grep -F 'Match host git.corp.example,*.corp.example,10.10.*' "$hmSshConfigPath"
+                grep -F 'Host github-work' "$hmSshConfigPath"
+                grep -F 'Match originalhost github-work' "$hmSshConfigPath"
+                grep -F 'originalhost !github-work,*' "$hmSshConfigPath"
                 grep -F 'IdentityFile /home/tester/.ssh/yubikey-agent-rs/work-2.pub' "$hmSshConfigPath"
                 grep -F 'IdentityFile /home/tester/.ssh/yubikey-agent-rs/personal-1.pub' "$hmSshConfigPath"
                 mkdir -p $out

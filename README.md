@@ -100,6 +100,8 @@ The module then, declaratively:
 
 Host patterns are OpenSSH globs (`*`, `?`) matched against the host name or IP address as typed; CIDR notation is not supported by OpenSSH client patterns — use globs such as `10.10.*`, or SSH host aliases.
 
+For services where several accounts share one host name (personal + work GitHub on `github.com`), host patterns cannot distinguish accounts. Give the non-default profile an alias instead — `aliases.github-work = { hostName = "github.com"; user = "git"; }` — and clone with `git@github-work:org/repo.git`. The generated config routes that alias (`Match originalhost`) to exactly that profile's keys and excludes it from the default profile. A Git `url.<base>.insteadOf` rewrite per organization can map the canonical `git@github.com:org/` prefix onto the alias transparently.
+
 Home Manager users import `inputs.yubikey-agent-rs.homeManagerModules.default` and use the same `services.yubikey-agent-rs` options; public keys and SSH blocks then land in `~/.ssh/yubikey-agent-rs/` and `~/.ssh/config`. The host still needs pcscd (on NixOS: `services.pcscd.enable = true`, or use the NixOS module above which sets it). Other module options include `serial` (single-key restriction), `slots`/`slotLabels` (when not using profiles), `excludeHosts` (patterns handled by another agent/file key, excluded from the default profile), `extraArgs`, `environment`, `setSshAuthSock`, and `generateSshConfig`.
 
 ### Running the agent

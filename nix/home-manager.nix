@@ -100,6 +100,16 @@ in
           settings = lib.listToAttrs (
             map (
               block:
+              lib.nameValuePair block.alias (
+                {
+                  HostName = block.hostName;
+                }
+                // lib.optionalAttrs (block.user != null) { User = block.user; }
+                // lib.optionalAttrs (block.port != null) { Port = block.port; }
+              )
+            ) (common.sshAliasBlocks cfg)
+            ++ map (
+              block:
               lib.nameValuePair "yubikey-agent-rs-${block.name}" (
                 {
                   inherit (block) header;
