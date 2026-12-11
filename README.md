@@ -1,5 +1,7 @@
 # yubikey-agent-rs
 
+[![CI](https://github.com/IniterWorker/yubikey-agent-rs/actions/workflows/ci.yaml/badge.svg)](https://github.com/IniterWorker/yubikey-agent-rs/actions/workflows/ci.yaml)
+
 yubikey-agent-rs is a seamless ssh-agent for YubiKeys.
 
 * **Easy to use.** A one-command setup, one environment variable, and it just runs in the background.

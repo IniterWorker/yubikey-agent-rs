@@ -1,0 +1,158 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  verify-version:
+    name: Verify release version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check tag matches Cargo.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_version="$(sed -n '/^\[package\]/,/^\[/ { s/^version = "\(.*\)"/\1/p; }' Cargo.toml | head -n 1)"
+          if [[ -z "$package_version" ]]; then
+            echo "::error::Could not read package version from Cargo.toml"
+            exit 1
+          fi
+          if [[ "v$package_version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $package_version"
+            exit 1
+          fi
+          echo "Releasing yubikey-agent-rs $package_version"
+
+  build:
+    name: Build (${{ matrix.label }})
+    needs: verify-version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-latest
+            binary: yubikey-agent-rs
+            archive: tar.gz
+          - label: macos-aarch64
+            os: macos-14
+            binary: yubikey-agent-rs
+            archive: tar.gz
+          - label: windows-x86_64
+            os: windows-latest
+            binary: yubikey-agent-rs.exe
+            archive: zip
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install PC/SC development files
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpcsclite-dev pkg-config
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.os }}
+
+      - name: Run tests
+        run: cargo test --locked --verbose
+
+      - name: Build release binary
+        run: cargo build --locked --release --verbose
+
+      - name: Package release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dist="yubikey-agent-rs-${version}-${{ matrix.label }}"
+          mkdir -p "$dist" release-assets
+          cp "target/release/${{ matrix.binary }}" "$dist/"
+          cp README.md systemd.md LICENSE-MIT LICENSE-APACHE "$dist/"
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            cp contrib/systemd/user/yubikey-agent-rs.service "$dist/"
+          fi
+
+          if [[ "${{ matrix.archive }}" == "zip" ]]; then
+            7z a "release-assets/${dist}.zip" "$dist" >/dev/null
+            archive="release-assets/${dist}.zip"
+          else
+            tar -czf "release-assets/${dist}.tar.gz" "$dist"
+            archive="release-assets/${dist}.tar.gz"
+          fi
+
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd release-assets && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
+          else
+            (cd release-assets && shasum -a 256 "$(basename "$archive")" > "$(basename "$archive").sha256")
+          fi
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.label }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          find release-assets -maxdepth 1 -type f -print
+          count="$(find release-assets -maxdepth 1 -type f | wc -l)"
+          if [[ "$count" -ne 6 ]]; then
+            echo "::error::Expected 3 archives and 3 checksum files, found $count files"
+            exit 1
+          fi
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
