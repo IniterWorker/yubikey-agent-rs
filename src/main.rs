@@ -5,7 +5,10 @@ use env_logger::Env;
 use yubikey_agent::cli;
 
 fn init_logger(setup: bool) {
-    let env = Env::default().default_filter_or("info");
+    // Setup mode prints user-facing output directly (like Go); keep
+    // dependency info logs (e.g. "connected to reader") out of the way.
+    let default_filter = if setup { "warn" } else { "info" };
+    let env = Env::default().default_filter_or(default_filter);
     let mut builder = env_logger::Builder::from_env(env);
     if setup {
         // Go setup mode: log.SetFlags(0) — message only, no timestamp.

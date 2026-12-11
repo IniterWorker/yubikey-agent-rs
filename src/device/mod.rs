@@ -32,6 +32,11 @@
 //!     feature the `yubikey` crate requires).
 //! (g) Ed25519: spike key fw 5.4.3 predates Ed25519 support; shipped
 //!     unit-verified only (see final report).
+//! (h) HW sign-off 2026-12-11: ECDSA card output is **DER**
+//!     (`SEQUENCE { INTEGER r, INTEGER s }`), not raw `r‖s` — see
+//!     `keys::ecdsa_components`. PIN verification persists across
+//!     crate calls on one held handle, and drops on
+//!     `close_all`/SIGHUP (Linux, fw 5.4.3), matching Go semantics.
 
 use log::{debug, info, warn};
 use ssh_agent_lib::proto::{Identity, PublicCredential};

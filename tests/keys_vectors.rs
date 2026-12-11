@@ -100,6 +100,33 @@ fn ecdsa_signature_mpint_encoding() {
 }
 
 #[test]
+fn ecdsa_signature_der_from_card() {
+    // Real PIV cards return DER SEQUENCE { INTEGER r, INTEGER s } with
+    // sign-padding zeros and short components (no fixed width).
+    // r = 0xff01 (DER: 00 ff 01), s = 0x2a.
+    let der = [
+        0x30, 0x08, // SEQUENCE, len 8
+        0x02, 0x03, 0x00, 0xff, 0x01, // INTEGER r
+        0x02, 0x01, 0x2a, // INTEGER s
+    ];
+    let sig = ssh_signature(KeyKind::EcdsaP384, "ecdsa-sha2-nistp384", &der).unwrap();
+    let mut reader: &[u8] = sig.as_bytes();
+    let r = Mpint::decode(&mut reader).unwrap();
+    let s = Mpint::decode(&mut reader).unwrap();
+    assert_eq!(r.as_positive_bytes().unwrap(), &[0xff, 0x01]);
+    assert_eq!(s.as_positive_bytes().unwrap(), &[0x2a]);
+    // Non-DER garbage is rejected.
+    assert!(
+        ssh_signature(
+            KeyKind::EcdsaP384,
+            "ecdsa-sha2-nistp384",
+            &[0x30, 0x03, 0x02, 0x01, 0x2a]
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn ed25519_guards() {
     let ok = prepare_sign_input(
         KeyKind::Ed25519,

@@ -233,18 +233,30 @@ pub fn prepare_sign_input(kind: KeyKind, alg: &str, data: &[u8]) -> Result<Vec<u
     }
 }
 
+/// Parse card ECDSA output into `(r, s)` positive big-endian bytes.
+/// Real PIV cards return a DER `SEQUENCE { INTEGER r, INTEGER s }`
+/// (piv-go passes it straight through as a Go ECDSA signature; the
+/// `yubikey` crate's signer feeds it to `DerSignature::from_bytes`).
+/// A fixed-size raw `r‖s` is also accepted (test fakes).
+fn ecdsa_components(raw: &[u8], size: usize) -> Result<(&[u8], &[u8]), KeysError> {
+    if raw.len() == 2 * size && raw.first() != Some(&0x30) {
+        return Ok((&raw[..size], &raw[size..]));
+    }
+    let (r, s) = parse_two_integer_der(raw).map_err(|_| KeysError::InvalidSignature)?;
+    if r.len() > size || s.len() > size {
+        return Err(KeysError::InvalidSignature);
+    }
+    Ok((r, s))
+}
+
 /// Convert raw card output into an SSH signature.
 pub fn ssh_signature(kind: KeyKind, alg: &str, raw: &[u8]) -> Result<Signature, KeysError> {
     let blob: Vec<u8> = match kind {
         KeyKind::EcdsaP256 | KeyKind::EcdsaP384 => {
             let size = kind.ecdsa_size().expect("ECDSA kind");
-            if raw.len() != 2 * size {
-                return Err(KeysError::InvalidSignature);
-            }
-            let r = Mpint::from_positive_bytes(&raw[..size])
-                .map_err(|_| KeysError::InvalidSignature)?;
-            let s = Mpint::from_positive_bytes(&raw[size..])
-                .map_err(|_| KeysError::InvalidSignature)?;
+            let (r_bytes, s_bytes) = ecdsa_components(raw, size)?;
+            let r = Mpint::from_positive_bytes(r_bytes).map_err(|_| KeysError::InvalidSignature)?;
+            let s = Mpint::from_positive_bytes(s_bytes).map_err(|_| KeysError::InvalidSignature)?;
             let mut blob = Vec::new();
             r.encode(&mut blob)
                 .map_err(|_| KeysError::InvalidSignature)?;
@@ -269,10 +281,11 @@ pub fn ssh_signature(kind: KeyKind, alg: &str, raw: &[u8]) -> Result<Signature, 
     Signature::new(algorithm, blob).map_err(|e| KeysError::Ssh(e.to_string()))
 }
 
-/// Minimal DER parser for `RSAPublicKey ::= SEQUENCE { modulus INTEGER,
-/// publicExponent INTEGER }`. Returns (modulus, exponent) as positive
+/// Minimal DER parser for a `SEQUENCE` of exactly two `INTEGER`s —
+/// the shape of both `RSAPublicKey { modulus, publicExponent }` and
+/// an ECDSA signature `{ r, s }`. Returns both integers as positive
 /// big-endian byte strings with any leading sign zero stripped.
-fn parse_rsa_public_key_der(der: &[u8]) -> Result<(&[u8], &[u8]), KeysError> {
+fn parse_two_integer_der(der: &[u8]) -> Result<(&[u8], &[u8]), KeysError> {
     fn read_len(bytes: &[u8], pos: &mut usize) -> Result<usize, KeysError> {
         let first = *bytes.get(*pos).ok_or_else(|| invalid("truncated length"))?;
         *pos += 1;
@@ -311,7 +324,7 @@ fn parse_rsa_public_key_der(der: &[u8]) -> Result<(&[u8], &[u8]), KeysError> {
     let mut pos = 0;
     let seq = read_tlv(der, &mut pos, 0x30)?;
     if pos != der.len() {
-        return Err(invalid("trailing data after RSAPublicKey"));
+        return Err(invalid("trailing data after SEQUENCE"));
     }
     let mut spos = 0;
     fn strip_sign_zero(b: &[u8]) -> &[u8] {
@@ -324,8 +337,11 @@ fn parse_rsa_public_key_der(der: &[u8]) -> Result<(&[u8], &[u8]), KeysError> {
     let modulus = strip_sign_zero(read_tlv(seq, &mut spos, 0x02)?);
     let exponent = strip_sign_zero(read_tlv(seq, &mut spos, 0x02)?);
     if spos != seq.len() || modulus.is_empty() || exponent.is_empty() {
-        return Err(invalid("malformed RSAPublicKey"));
+        return Err(invalid("malformed two-INTEGER SEQUENCE"));
     }
-    // SAFETY of lifetimes: slices borrow from `der` through `seq`.
     Ok((modulus, exponent))
+}
+
+fn parse_rsa_public_key_der(der: &[u8]) -> Result<(&[u8], &[u8]), KeysError> {
+    parse_two_integer_der(der)
 }

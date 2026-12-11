@@ -60,7 +60,8 @@ impl Piv for FakePiv {
             .signing
             .sign_prehash(prepared)
             .map_err(|e| DeviceError::message(e.to_string()))?;
-        Ok(sig.to_bytes().to_vec())
+        // Real cards return DER; mirror that here.
+        Ok(sig.to_der().as_bytes().to_vec())
     }
     fn verify_pin(&mut self, _pin: &[u8]) -> Result<(), DeviceError> {
         Ok(())

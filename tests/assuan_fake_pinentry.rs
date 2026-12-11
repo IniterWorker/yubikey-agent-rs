@@ -31,6 +31,26 @@ done
     path
 }
 
+/// Executing a script microseconds after writing it can race the
+/// filesystem close (ETXTBSY) on some systems; retry spawn only.
+fn prompt_retrying_busy(
+    prompt: &mut RealPinPrompt,
+    serial: u32,
+    retries: u8,
+) -> Result<zeroize::Zeroizing<Vec<u8>>, yubikey_agent::device::DeviceError> {
+    let mut attempt = prompt.prompt(serial, retries);
+    for _ in 0..20 {
+        match &attempt {
+            Err(e) if e.to_string().contains("Text file busy") => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                attempt = prompt.prompt(serial, retries);
+            }
+            _ => break,
+        }
+    }
+    attempt
+}
+
 #[test]
 fn assuan_getpin_percent_decoding_and_commands() {
     let dir = tempfile::tempdir().unwrap();
@@ -42,7 +62,7 @@ fn assuan_getpin_percent_decoding_and_commands() {
         &log,
     );
     let mut prompt = RealPinPrompt::with_program_override(program);
-    let pin = prompt.prompt(22729491, 3).unwrap();
+    let pin = prompt_retrying_busy(&mut prompt, 22729491, 3).unwrap();
     assert_eq!(&*pin, b"123%456");
 
     let recorded = std::fs::read_to_string(&log).unwrap();
@@ -75,6 +95,6 @@ fn assuan_cancel_is_error() {
         &log,
     );
     let mut prompt = RealPinPrompt::with_program_override(program);
-    let err = prompt.prompt(22729491, 2).unwrap_err();
+    let err = prompt_retrying_busy(&mut prompt, 22729491, 2).unwrap_err();
     assert!(err.to_string().contains("canceled"), "{err}");
 }
