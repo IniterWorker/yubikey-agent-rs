@@ -30,7 +30,7 @@
           meta = {
             description = "Seamless ssh-agent for YubiKeys";
             mainProgram = "yubikey-agent-rs";
-            license = pkgs.lib.licenses.bsd3;
+            license = with pkgs.lib.licenses; [ mit asl20 ];
           };
         };
       });

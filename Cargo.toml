@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Seamless ssh-agent for YubiKeys"
-license = "BSD-3-Clause"
+license = "MIT OR Apache-2.0"
 
 [[bin]]
 name = "yubikey-agent-rs"
