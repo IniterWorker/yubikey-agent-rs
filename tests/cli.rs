@@ -2,17 +2,17 @@ use clap::Parser;
 use yubikey::piv::SlotId;
 
 use std::str::FromStr;
-use yubikey_agent::cli::{
+use yubikey_agent_rs::cli::{
     AlgorithmArg, Cli, PinPolicyArg, SlotArg, TouchPolicyArg, normalize_argv,
 };
 
 fn try_parse(args: &[&str]) -> Result<Cli, clap::Error> {
-    let argv = normalize_argv(std::iter::once("yubikey-agent").chain(args.iter().copied()));
+    let argv = normalize_argv(std::iter::once("yubikey-agent-rs").chain(args.iter().copied()));
     Cli::try_parse_from(argv)
 }
 
 #[test]
-fn defaults_match_go() {
+fn defaults_are_classic() {
     let cli = try_parse(&["-l", "/tmp/x.sock"]).unwrap();
     assert_eq!(
         cli.listen.as_deref(),
@@ -29,7 +29,7 @@ fn defaults_match_go() {
 }
 
 #[test]
-fn go_single_dash_flags() {
+fn classic_single_dash_flags() {
     let cli = try_parse(&["-setup", "-really-delete-all-piv-keys"]).unwrap();
     assert!(cli.setup);
     assert!(cli.really_delete_all_piv_keys);
@@ -93,9 +93,9 @@ fn positional_args_rejected() {
 #[cfg(windows)]
 #[test]
 fn windows_pipe_path() {
-    let cli = try_parse(&["-l", r"\\.\pipe\yubikey-agent"]).unwrap();
+    let cli = try_parse(&["-l", r"\\.\pipe\yubikey-agent-rs"]).unwrap();
     assert_eq!(
         cli.listen.as_deref(),
-        Some(std::path::Path::new(r"\\.\pipe\yubikey-agent"))
+        Some(std::path::Path::new(r"\\.\pipe\yubikey-agent-rs"))
     );
 }

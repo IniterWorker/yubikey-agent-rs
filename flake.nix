@@ -1,5 +1,5 @@
 {
-  description = "yubikey-agent — seamless ssh-agent for YubiKeys (Rust)";
+  description = "yubikey-agent-rs — seamless ssh-agent for YubiKeys (Rust)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -19,7 +19,7 @@
     {
       packages = forAllSystems (pkgs: {
         default = pkgs.rustPlatform.buildRustPackage {
-          pname = "yubikey-agent";
+          pname = "yubikey-agent-rs";
           version = "0.2.0";
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
@@ -29,7 +29,7 @@
           doCheck = true;
           meta = {
             description = "Seamless ssh-agent for YubiKeys";
-            mainProgram = "yubikey-agent";
+            mainProgram = "yubikey-agent-rs";
             license = pkgs.lib.licenses.bsd3;
           };
         };
@@ -62,7 +62,7 @@
           );
 
           shellHook = ''
-            echo "yubikey-agent dev shell: $(rustc --version)"
+            echo "yubikey-agent-rs dev shell: $(rustc --version)"
             echo "  cargo build / cargo test"
             echo "  pcscd must be running for hardware access (services.pcscd.enable on NixOS)"
           '';

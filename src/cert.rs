@@ -1,10 +1,10 @@
 //! Setup certificate construction.
 //!
 //! The certificate stored in the slot is only a vehicle for the public
-//! key (the agent reads the SPKI back out of it), but its shape matches
-//! the Go implementation: an ephemeral software P-256 parent signs a
-//! certificate for the on-device key. Signing with the device key
-//! instead would demand PIN verification plus a touch during setup.
+//! key (the agent reads the SPKI back out of it): an ephemeral software
+//! P-256 parent signs a certificate for the on-device key. Signing with
+//! the device key instead would demand PIN verification plus a touch
+//! during setup.
 
 use std::str::FromStr;
 
@@ -73,7 +73,7 @@ fn escape_dn_value(value: &str) -> String {
     out
 }
 
-/// `now` with the year advanced by 42 (Go `AddDate(42, 0, 0)`),
+/// `now` with the year advanced by 42 (calendar years),
 /// clamping Feb 29 to Feb 28 in non-leap target years.
 fn plus_42_years(now: DateTime) -> Result<DateTime, CertError> {
     let day = if now.month() == 2 && now.day() == 29 {
@@ -122,7 +122,7 @@ fn random_serial() -> Result<SerialNumber, CertError> {
 }
 
 /// Build the DER setup certificate for the device public key in `spki`.
-/// Issuer: `O=yubikey-agent, OU=<version>`; subject: `CN=SSH key`;
+/// Issuer: `O=yubikey-agent-rs, OU=<version>`; subject: `CN=SSH key`;
 /// validity now → +42 years; random 128-bit serial; a single KeyUsage
 /// extension (digitalSignature | keyAgreement).
 pub fn build_setup_certificate(
@@ -131,8 +131,11 @@ pub fn build_setup_certificate(
 ) -> Result<Vec<u8>, CertError> {
     let signer = ephemeral_parent_key()?;
 
-    let issuer = Name::from_str(&format!("OU={},O=yubikey-agent", escape_dn_value(version)))
-        .map_err(|e| CertError::Build(e.to_string()))?;
+    let issuer = Name::from_str(&format!(
+        "OU={},O=yubikey-agent-rs",
+        escape_dn_value(version)
+    ))
+    .map_err(|e| CertError::Build(e.to_string()))?;
     let subject = Name::from_str("CN=SSH key").map_err(|e| CertError::Build(e.to_string()))?;
 
     let now = Time::now().map_err(|e| CertError::Build(e.to_string()))?;

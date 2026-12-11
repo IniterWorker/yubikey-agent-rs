@@ -18,10 +18,10 @@ use x509_cert::spki::{SubjectPublicKeyInfo, SubjectPublicKeyInfoOwned};
 use yubikey::piv::{AlgorithmId, SlotId};
 use zeroize::Zeroizing;
 
-use yubikey_agent::actor::ActorHandle;
-use yubikey_agent::agent::{AgentSession, serve};
-use yubikey_agent::device::{DeviceError, DeviceFactory, DeviceSet, PinPrompt, Piv};
-use yubikey_agent::notify::TouchNotifier;
+use yubikey_agent_rs::actor::ActorHandle;
+use yubikey_agent_rs::agent::{AgentSession, serve};
+use yubikey_agent_rs::device::{DeviceError, DeviceFactory, DeviceSet, PinPrompt, Piv};
+use yubikey_agent_rs::notify::TouchNotifier;
 
 struct FakePiv {
     signing: p256::ecdsa::SigningKey,
@@ -171,7 +171,8 @@ async fn mock_device_agent_protocol() {
     let other = p256::ecdsa::SigningKey::from_slice(&other_scalar).unwrap();
     let other_spki = SubjectPublicKeyInfo::from_key(other.verifying_key()).unwrap();
     use x509_cert::der::referenced::OwnedToRef;
-    let (other_kd, _) = yubikey_agent::keys::pubkey_from_spki(&other_spki.owned_to_ref()).unwrap();
+    let (other_kd, _) =
+        yubikey_agent_rs::keys::pubkey_from_spki(&other_spki.owned_to_ref()).unwrap();
     let result = client
         .sign(SignRequest {
             credential: PublicCredential::Key(other_kd),

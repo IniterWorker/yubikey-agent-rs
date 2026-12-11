@@ -15,7 +15,7 @@
 //! (c) PIN-cache persistence: the crate's PC/SC transactions end with
 //!     leave-card disposition, so verification survives across crate
 //!     calls while the `YubiKey` handle lives; but `pcsc::Card`'s Drop
-//!     disconnects with **ResetCard**, so every handle we retire must go
+//!     disconnects with **ResetCard**, so every handle we retire must pass
 //!     through `disconnect(Disposition::LeaveCard)` explicitly or the
 //!     PIN cache is lost. `get_pin_retries()` re-selects the PIV applet
 //!     (drops verification) — only call it *before* `verify_pin`.
@@ -36,7 +36,7 @@
 //!     (`SEQUENCE { INTEGER r, INTEGER s }`), not raw `r‖s` — see
 //!     `keys::ecdsa_components`. PIN verification persists across
 //!     crate calls on one held handle, and drops on
-//!     `close_all`/SIGHUP (Linux, fw 5.4.3), matching Go semantics.
+//!     `close_all`/SIGHUP (Linux, fw 5.4.3), matching expected semantics.
 
 use log::{debug, info, warn};
 use ssh_agent_lib::proto::{Identity, PublicCredential};
@@ -104,7 +104,7 @@ pub trait Piv: Send {
         slot: SlotId,
     ) -> Result<Vec<u8>, DeviceError>;
     fn verify_pin(&mut self, pin: &[u8]) -> Result<(), DeviceError>;
-    /// Remaining PIN retries; 0 if the query fails (Go ignores the error).
+    /// Remaining PIN retries; 0 if the query fails (the error is ignored; this only feeds the prompt text).
     fn pin_retries(&mut self) -> u8;
     /// Disconnect with leave-card disposition so the card's PIN cache
     /// survives (plain drop would reset the card).
@@ -112,7 +112,7 @@ pub trait Piv: Send {
 }
 
 /// Opens every currently attached device. Production: PC/SC reader
-/// enumeration; readers that fail to open are skipped (Go parity).
+/// enumeration; readers that fail to open are skipped (internal unused readers).
 pub trait DeviceFactory: Send {
     fn open_all(&mut self) -> Vec<Box<dyn Piv>>;
 }
@@ -355,7 +355,7 @@ impl DeviceSet {
     }
 
     /// Release devices whose handle can be dropped without losing the
-    /// card-side PIN cache (macOS + YubiKey 5; Go `maybeReleaseYK`).
+    /// card-side PIN cache (macOS + YubiKey 5).
     fn maybe_release(&mut self) {
         #[cfg(target_os = "macos")]
         self.release_where(|d| d.version_major() >= 5);

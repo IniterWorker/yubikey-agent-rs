@@ -1,46 +1,46 @@
 # Manual Linux setup with systemd
 
 Note: this is usually only necessary in case your distribution doesn't already
-provide a yubikey-agent as a package.
+provide a yubikey-agent-rs as a package.
 
 First, install a Rust toolchain and the PC/SC development library
 (`libpcsclite-dev` on Debian/Ubuntu, `pcsclite` on Arch; Nix users can use
-`nix build` / `nix develop` from this repo's flake), build `yubikey-agent` and
+`nix build` / `nix develop` from this repo's flake), build `yubikey-agent-rs` and
 place it in `$PATH`.
 
 ```text
-$ git clone https://github.com/FiloSottile/yubikey-agent && cd yubikey-agent
-$ cargo build --release && sudo cp target/release/yubikey-agent /usr/local/bin/
+$ git clone <url-of-this-repository> yubikey-agent-rs && cd yubikey-agent-rs
+$ cargo build --release && sudo cp target/release/yubikey-agent-rs /usr/local/bin/
 ```
 
 Make sure you have a `pinentry` program that works for you (terminal-based or graphical) in `$PATH`.
 
-Use `yubikey-agent -setup` to create a new key on the YubiKey.
+Use `yubikey-agent-rs -setup` to create a new key on the YubiKey.
 
 ```text
-$ yubikey-agent -setup
+$ yubikey-agent-rs -setup
 ```
 
-Then, create a systemd user service at `~/.config/systemd/user/yubikey-agent.service`
-with the contents of [yubikey-agent.service](contrib/systemd/user/yubikey-agent.service).
+Then, create a systemd user service at `~/.config/systemd/user/yubikey-agent-rs.service`
+with the contents of [yubikey-agent-rs.service](contrib/systemd/user/yubikey-agent-rs.service).
 
 Depending on your distribution (`systemd <=239` or no user namespace support),
 you might need to edit the `ExecStart=` line and some of the sandboxing
 options.
 
-Refresh systemd, make sure that the PC/SC daemon is available, and start the yubikey-agent.
+Refresh systemd, make sure that the PC/SC daemon is available, and start the yubikey-agent-rs.
 
 ```text
 $ systemctl daemon-reload --user
 $ sudo systemctl enable --now pcscd.socket
-$ systemctl --user enable --now yubikey-agent
+$ systemctl --user enable --now yubikey-agent-rs
 ```
 
 Finally, add the following line to your shell profile and restart it.
 
 ```
-export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR}/yubikey-agent/yubikey-agent.sock"
+export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR}/yubikey-agent-rs/yubikey-agent-rs.sock"
 ```
 
 To release the YubiKey for other applications (e.g. YubiKey Manager) without
-stopping the agent, run `ssh-add -D` or `systemctl --user reload yubikey-agent`.
+stopping the agent, run `ssh-add -D` or `systemctl --user reload yubikey-agent-rs`.

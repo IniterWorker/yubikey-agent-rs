@@ -3,7 +3,7 @@ use x509_cert::der::{Decode, Encode};
 use x509_cert::ext::pkix::KeyUsage;
 use x509_cert::spki::SubjectPublicKeyInfo;
 
-use yubikey_agent::cert::build_setup_certificate;
+use yubikey_agent_rs::cert::build_setup_certificate;
 
 fn p256_spki() -> x509_cert::spki::SubjectPublicKeyInfoOwned {
     let mut scalar = [0u8; 32];
@@ -20,7 +20,7 @@ fn setup_certificate_fields() {
     let tbs = cert.tbs_certificate();
 
     let issuer = tbs.issuer().to_string();
-    assert!(issuer.contains("O=yubikey-agent"), "issuer: {issuer}");
+    assert!(issuer.contains("O=yubikey-agent-rs"), "issuer: {issuer}");
     assert!(issuer.contains("OU=v-test"), "issuer: {issuer}");
     assert_eq!(tbs.subject().to_string(), "CN=SSH key");
 
@@ -69,6 +69,6 @@ fn setup_certificate_version_with_comma() {
     let cert = Certificate::from_der(&der).unwrap();
     let issuer = cert.tbs_certificate().issuer().to_string();
     // The comma/equals must be escaped in the DN string, not structural.
-    assert!(issuer.contains("yubikey-agent"), "issuer: {issuer}");
+    assert!(issuer.contains("yubikey-agent-rs"), "issuer: {issuer}");
     assert_eq!(cert.tbs_certificate().subject().to_string(), "CN=SSH key");
 }

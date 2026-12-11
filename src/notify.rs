@@ -1,12 +1,12 @@
 //! Touch notification: warn the user after 5s that the YubiKey is
-//! waiting for a touch (mirrors the Go `time.Timer` around signing).
+//! waiting for a touch (a 5-second timer armed around signing).
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Touch-notification timer control, mirroring the Go implementation's
+/// Touch-notification timer control, mirroring the classic
 /// `time.Timer` dance around signing and PIN entry.
 pub trait TouchNotify: Send {
     /// Start the 5-second countdown to showing the notification.
@@ -66,13 +66,13 @@ fn show_notification(message: &str) {
     #[cfg(target_os = "macos")]
     {
         let message = message.replace('\\', "\\\\").replace('"', "\\\"");
-        let script = format!("display notification \"{message}\" with title \"yubikey-agent\"");
+        let script = format!("display notification \"{message}\" with title \"yubikey-agent-rs\"");
         let _ = Command::new("osascript").args(["-e", &script]).status();
     }
     #[cfg(target_os = "linux")]
     {
         let _ = Command::new("notify-send")
-            .args(["-i", "dialog-password", "yubikey-agent", message])
+            .args(["-i", "dialog-password", "yubikey-agent-rs", message])
             .status();
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]

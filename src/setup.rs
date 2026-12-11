@@ -1,6 +1,6 @@
-//! `-setup` provisioning mode: mirrors `setup.go` step for step,
-//! including its user-facing texts. Management-key and reset
-//! sequences follow the Step 0 spike notes in `device.rs`.
+//! `-setup` provisioning mode, including its user-facing texts.
+//! Management-key and reset sequences follow the hardware spike
+//! notes in `device/mod.rs`.
 
 use std::io::{Read, Write};
 
@@ -133,7 +133,7 @@ fn setup_inner(cli: &Cli) -> i32 {
     println!("🧪 Reticulating splines...");
 
     // --- management key: prove defaults, then set a random
-    // PIN-protected one. Verify the default PIN first (the Go order
+    // PIN-protected one. Verify the default PIN first (provisioning in the classic order
     // changes the management key before checking the PIN, which can
     // strand a key whose PIN was already changed; ours fails before
     // mutating anything). PIN verification is also what the protected
@@ -213,21 +213,21 @@ fn setup_inner(cli: &Cli) -> i32 {
     };
 
     println!();
-    println!("✅ Done! This YubiKey is secured and ready to go.");
+    println!("✅ Done! This YubiKey is secured and ready to use.");
     println!("🤏 When the YubiKey blinks, touch it to authorize the login.");
     println!();
     println!("🔑 Here's your new shiny SSH public key:");
     println!("{authorized}");
     println!();
-    println!("Next steps: ensure yubikey-agent is running via launchd/systemd/...,");
+    println!("Next steps: ensure yubikey-agent-rs is running via launchd/systemd/...,");
     println!("set the SSH_AUTH_SOCK environment variable, and test with \"ssh-add -L\"");
     println!();
     println!("💭 Remember: everything breaks, have a backup plan for when this YubiKey does.");
     0
 }
 
-/// Print a fatal error (setup mode: plain stderr, matching Go's
-/// `log.SetFlags(0)` + `log.Fatalln`) and yield the exit code.
+/// Print a fatal error (setup mode: plain stderr, no log prefix)
+/// and yield the exit code.
 fn fatal(msg: &str) -> i32 {
     eprintln!("{msg}");
     1

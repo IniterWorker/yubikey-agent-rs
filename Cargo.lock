@@ -2072,7 +2072,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "yubikey-agent"
+name = "yubikey-agent-rs"
 version = "0.2.0"
 dependencies = [
  "anyhow",

@@ -129,8 +129,8 @@ pub fn ssh_public_key(key_data: &KeyData) -> PublicKey {
 
 /// SSH signature algorithm name for a key kind and agent sign flags.
 ///
-/// RSA flag order matches the Go implementation (SHA-256 checked before
-/// SHA-512), except for the no-flags case: Go falls back to `ssh-rsa`
+/// RSA flag selection checks SHA-256 before
+/// SHA-512), except for the no-flags case: classic agents fall back to `ssh-rsa`
 /// (SHA-1), but `ssh-key` 0.6 (pulled in by `ssh-agent-lib`) cannot
 /// construct or encode `ssh-rsa` signatures at all, so the fallback here
 /// is `rsa-sha2-512`. Modern OpenSSH clients always set an explicit
@@ -141,7 +141,7 @@ pub fn signature_algorithm(kind: KeyKind, flags: u32) -> &'static str {
         KeyKind::EcdsaP384 => "ecdsa-sha2-nistp384",
         KeyKind::Ed25519 => "ssh-ed25519",
         KeyKind::Rsa { .. } => {
-            // SHA-256 flag wins over SHA-512 (Go order); SHA-512 flag
+            // SHA-256 flag wins over SHA-512 (checked first); SHA-512 flag
             // and no-flags both land on rsa-sha2-512 (see above).
             if flags & RSA_SHA2_256 != 0 {
                 "rsa-sha2-256"
@@ -235,7 +235,7 @@ pub fn prepare_sign_input(kind: KeyKind, alg: &str, data: &[u8]) -> Result<Vec<u
 
 /// Parse card ECDSA output into `(r, s)` positive big-endian bytes.
 /// Real PIV cards return a DER `SEQUENCE { INTEGER r, INTEGER s }`
-/// (piv-go passes it straight through as a Go ECDSA signature; the
+/// (the
 /// `yubikey` crate's signer feeds it to `DerSignature::from_bytes`).
 /// A fixed-size raw `r‖s` is also accepted (test fakes).
 fn ecdsa_components(raw: &[u8], size: usize) -> Result<(&[u8], &[u8]), KeysError> {

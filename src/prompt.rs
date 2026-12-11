@@ -1,11 +1,10 @@
 //! PIN prompt.
 //!
-//! macOS: a JavaScript-for-Automation dialog via `osascript` (same
-//! script as the Go implementation). Everywhere else (Linux, Windows,
-//! other Unix): a `pinentry` program spoken to over the Assuan
-//! protocol. On Windows this requires a user-installed pinentry
-//! (e.g. from Gpg4win); if none is found the prompt fails with a
-//! logged, actionable error.
+//! macOS: a JavaScript-for-Automation dialog via `osascript`.
+//! Everywhere else (Linux, Windows, other Unix): a `pinentry`
+//! program spoken to over the Assuan protocol. On Windows this
+//! requires a user-installed pinentry (e.g. from Gpg4win); if none
+//! is found the prompt fails with a logged, actionable error.
 
 use std::path::PathBuf;
 
@@ -51,12 +50,12 @@ impl PinPrompt for RealPinPrompt {
 
 // ---------------- macOS (osascript / JXA) ----------------
 
-/// Render the JXA script (byte-compatible with `prompt_darwin.go`;
-/// serial/retries are integers, so no escaping is needed).
+/// Render the JXA script for the macOS PIN dialog
+/// (serial/retries are integers, so no escaping is needed).
 #[cfg(any(target_os = "macos", test))]
 fn render_jxa(serial: u32, retries: u8) -> String {
     format!(
-        "\nvar app = Application.currentApplication()\napp.includeStandardAdditions = true\napp.displayDialog(\n\t\"YubiKey serial number: {serial} \" +\n\t\"({retries} tries remaining)\\n\\n\" +\n\t\"Please enter your PIN:\", {{\n    defaultAnswer: \"\",\n\twithTitle: \"yubikey-agent PIN prompt\",\n    buttons: [\"Cancel\", \"OK\"],\n    defaultButton: \"OK\",\n\tcancelButton: \"Cancel\",\n    hiddenAnswer: true,\n}})"
+        "\nvar app = Application.currentApplication()\napp.includeStandardAdditions = true\napp.displayDialog(\n\t\"YubiKey serial number: {serial} \" +\n\t\"({retries} tries remaining)\\n\\n\" +\n\t\"Please enter your PIN:\", {{\n    defaultAnswer: \"\",\n\twithTitle: \"yubikey-agent-rs PIN prompt\",\n    buttons: [\"Cancel\", \"OK\"],\n    defaultButton: \"OK\",\n\tcancelButton: \"Cancel\",\n    hiddenAnswer: true,\n}})"
     )
 }
 
@@ -347,12 +346,12 @@ mod assuan {
             }
         }
         // Opt-in OS keychain PIN caching, keyed per YubiKey serial
-        // (same as the Go implementation via go-pinentry-minimal).
+        // .
         client.cmd("OPTION allow-external-password-cache", true)?;
         client.cmd(&format!("SETKEYINFO --yubikey-id-{serial}"), true)?;
 
         client.cmd(
-            &format!("SETTITLE {}", escape("yubikey-agent PIN Prompt")),
+            &format!("SETTITLE {}", escape("yubikey-agent-rs PIN Prompt")),
             false,
         )?;
         client.cmd(
@@ -379,8 +378,8 @@ mod tests {
     use super::render_jxa;
 
     #[test]
-    fn jxa_script_rendering_matches_go() {
-        let expected = "\nvar app = Application.currentApplication()\napp.includeStandardAdditions = true\napp.displayDialog(\n\t\"YubiKey serial number: 12345678 \" +\n\t\"(3 tries remaining)\\n\\n\" +\n\t\"Please enter your PIN:\", {\n    defaultAnswer: \"\",\n\twithTitle: \"yubikey-agent PIN prompt\",\n    buttons: [\"Cancel\", \"OK\"],\n    defaultButton: \"OK\",\n\tcancelButton: \"Cancel\",\n    hiddenAnswer: true,\n})";
+    fn jxa_script_rendering_matches_expected() {
+        let expected = "\nvar app = Application.currentApplication()\napp.includeStandardAdditions = true\napp.displayDialog(\n\t\"YubiKey serial number: 12345678 \" +\n\t\"(3 tries remaining)\\n\\n\" +\n\t\"Please enter your PIN:\", {\n    defaultAnswer: \"\",\n\twithTitle: \"yubikey-agent-rs PIN prompt\",\n    buttons: [\"Cancel\", \"OK\"],\n    defaultButton: \"OK\",\n\tcancelButton: \"Cancel\",\n    hiddenAnswer: true,\n})";
         assert_eq!(render_jxa(12345678, 3), expected);
     }
 }

@@ -2,16 +2,16 @@ use std::io::Write;
 use std::process::exit;
 
 use env_logger::Env;
-use yubikey_agent::cli;
+use yubikey_agent_rs::cli;
 
 fn init_logger(setup: bool) {
-    // Setup mode prints user-facing output directly (like Go); keep
+    // Setup mode prints user-facing output directly; keep
     // dependency info logs (e.g. "connected to reader") out of the way.
     let default_filter = if setup { "warn" } else { "info" };
     let env = Env::default().default_filter_or(default_filter);
     let mut builder = env_logger::Builder::from_env(env);
     if setup {
-        // Go setup mode: log.SetFlags(0) — message only, no timestamp.
+        // Setup mode: message only, no timestamp.
         builder.format(|buf, record| writeln!(buf, "{}", record.args()));
     }
     let _ = builder.try_init();
@@ -22,7 +22,7 @@ fn main() {
     init_logger(args.setup);
 
     if args.setup {
-        yubikey_agent::setup::run_setup(&args);
+        yubikey_agent_rs::setup::run_setup(&args);
     }
 
     let Some(socket_path) = args.listen.clone() else {
@@ -40,7 +40,7 @@ fn main() {
             exit(1);
         }
     };
-    if let Err(e) = runtime.block_on(yubikey_agent::agent::run_agent(
+    if let Err(e) = runtime.block_on(yubikey_agent_rs::agent::run_agent(
         &socket_path,
         args.serial,
         args.slot_ids(),

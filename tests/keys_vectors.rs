@@ -11,7 +11,7 @@ use x509_cert::der::asn1::{Any, BitString};
 use x509_cert::der::referenced::OwnedToRef;
 use x509_cert::spki::{AlgorithmIdentifier, ObjectIdentifier, SubjectPublicKeyInfo};
 
-use yubikey_agent::keys::{
+use yubikey_agent_rs::keys::{
     KeyKind, MAX_ED25519_SIGN_DATA, prepare_sign_input, pubkey_from_spki, signature_algorithm,
     ssh_public_key, ssh_signature,
 };
@@ -67,7 +67,7 @@ fn signature_algorithm_selection() {
     assert_eq!(signature_algorithm(KeyKind::Ed25519, 0), "ssh-ed25519");
     let rsa = KeyKind::Rsa { modulus_len: 256 };
     assert_eq!(signature_algorithm(rsa, RSA_SHA2_256), "rsa-sha2-256");
-    // Go checks the SHA-256 flag before SHA-512; keep that order.
+    // The SHA-256 flag is checked before SHA-512; keep that order.
     assert_eq!(
         signature_algorithm(rsa, RSA_SHA2_256 | RSA_SHA2_512),
         "rsa-sha2-256"
@@ -165,7 +165,7 @@ fn recover_em(sig: &[u8], pubkey: &rsa::RsaPublicKey) -> Vec<u8> {
 fn rsa_padding_matches_rsa_crate() {
     let priv_key = rsa_private_key();
     let pub_key = priv_key.to_public_key();
-    let msg = b"hello yubikey-agent";
+    let msg = b"hello yubikey-agent-rs";
     let kind = KeyKind::Rsa { modulus_len: 256 };
 
     macro_rules! check {

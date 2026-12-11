@@ -1,8 +1,8 @@
 //! Command-line interface.
 //!
-//! Accepts the Go implementation's single-dash flags (`-l`, `-setup`,
+//! Accepts classic single-dash flags (`-l`, `-setup`,
 //! `-really-delete-all-piv-keys`) as used by existing scripts, the
-//! systemd unit, and the old docs: the two long single-dash flags are
+//! systemd unit: the two long single-dash flags are
 //! rewritten to double-dash form before clap parses argv.
 
 use std::ffi::OsString;
@@ -110,13 +110,13 @@ impl From<TouchPolicyArg> for TouchPolicy {
     }
 }
 
-const LONG_ABOUT: &str = "\tyubikey-agent -setup\n\n\t\tGenerate a new SSH key on the attached YubiKey.\n\n\tyubikey-agent -l PATH\n\n\t\tRun the agent, listening on the UNIX socket at PATH.";
+const LONG_ABOUT: &str = "\tyubikey-agent-rs -setup\n\n\t\tGenerate a new SSH key on the attached YubiKey.\n\n\tyubikey-agent-rs -l PATH\n\n\t\tRun the agent, listening on the UNIX socket at PATH.";
 
 #[derive(Clone, Debug, Parser)]
-#[command(name = "yubikey-agent", disable_version_flag = true, long_about = LONG_ABOUT)]
+#[command(name = "yubikey-agent-rs", disable_version_flag = true, long_about = LONG_ABOUT)]
 pub struct Cli {
     /// agent: path of the UNIX socket to listen on
-    /// (on Windows: named pipe path, e.g. \\.\pipe\yubikey-agent)
+    /// (on Windows: named pipe path, e.g. \\.\pipe\yubikey-agent-rs)
     #[arg(short = 'l', long = "listen", value_name = "PATH")]
     pub listen: Option<PathBuf>,
 
@@ -164,7 +164,7 @@ impl Cli {
     }
 }
 
-/// Rewrite the Go-style single-dash long flags to the double-dash
+/// Rewrite classic single-dash long flags to the double-dash
 /// form clap expects. Only exact argv entries are rewritten.
 pub fn normalize_argv<I, S>(args: I) -> Vec<OsString>
 where
@@ -185,14 +185,14 @@ where
         .collect()
 }
 
-/// Parse process argv (with Go-flag normalization). Exits the process
+/// Parse process argv (with single-dash flag normalization). Exits the process
 /// on parse error (code 2) or for `--help` (code 0), as clap does.
 pub fn parse() -> Cli {
     Cli::parse_from(normalize_argv(std::env::args_os()))
 }
 
 /// Render usage text to a string (for the no-mode-selected path,
-/// which the Go implementation answers with usage + exit 1).
+/// answered with usage + exit 1).
 pub fn usage() -> String {
     use clap::CommandFactory;
     let mut cmd = Cli::command();

@@ -1,18 +1,17 @@
 [package]
-name = "yubikey-agent"
+name = "yubikey-agent-rs"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Seamless ssh-agent for YubiKeys"
 license = "BSD-3-Clause"
-repository = "https://github.com/FiloSottile/yubikey-agent"
 
 [[bin]]
-name = "yubikey-agent"
+name = "yubikey-agent-rs"
 path = "src/main.rs"
 
 [lib]
-name = "yubikey_agent"
+name = "yubikey_agent_rs"
 path = "src/lib.rs"
 
 [dependencies]

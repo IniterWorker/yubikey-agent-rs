@@ -3,7 +3,7 @@
 //! All PIV operations are blocking and human-paced (PIN prompt +
 //! touch), so they never run on tokio worker threads. Commands arrive
 //! over an mpsc channel and run one at a time — the serialization the
-//! Go implementation got from its global mutex.
+//! a single global device mutex gives.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc;

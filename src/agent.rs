@@ -71,7 +71,7 @@ impl Session for AgentSession {
 
     // All other operations (add/remove/lock/unlock/smartcard) keep the
     // library defaults, which answer with generic agent failure —
-    // exactly the Go implementation's `ErrOperationUnsupported`.
+    // the classic unsupported-operation behavior.
 }
 
 /// Build a production session (PC/SC factory, real PIN prompt, real
@@ -119,7 +119,7 @@ pub async fn run_agent(
     slots: Vec<SlotId>,
 ) -> Result<()> {
     if std::io::stdin().is_terminal() {
-        info!("Warning: yubikey-agent is meant to run as a background daemon.");
+        info!("Warning: yubikey-agent-rs is meant to run as a background daemon.");
         info!("Running multiple instances is likely to lead to conflicts.");
         info!("Consider using the launchd or systemd services.");
     }
@@ -135,7 +135,7 @@ pub async fn run_agent(
 pub async fn serve(socket_path: &Path, session: AgentSession) -> Result<()> {
     #[cfg(unix)]
     {
-        // Go: os.Remove unconditionally, then MkdirAll parent.
+        // Remove any stale socket unconditionally, then create the parent dir.
         match std::fs::remove_file(socket_path) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

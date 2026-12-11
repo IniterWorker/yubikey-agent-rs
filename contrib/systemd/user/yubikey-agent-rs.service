@@ -1,9 +1,8 @@
 [Unit]
 Description=Seamless ssh-agent for YubiKeys
-Documentation=https://filippo.io/yubikey-agent
 
 [Service]
-ExecStart=yubikey-agent -l %t/yubikey-agent/yubikey-agent.sock
+ExecStart=yubikey-agent-rs -l %t/yubikey-agent-rs/yubikey-agent-rs.sock
 ExecReload=/bin/kill -HUP $MAINPID
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
@@ -18,7 +17,7 @@ SystemCallArchitectures=native
 NoNewPrivileges=yes
 KeyringMode=private
 UMask=0177
-RuntimeDirectory=yubikey-agent
+RuntimeDirectory=yubikey-agent-rs
 
 [Install]
 WantedBy=default.target

@@ -4,8 +4,8 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use yubikey_agent::device::PinPrompt;
-use yubikey_agent::prompt::RealPinPrompt;
+use yubikey_agent_rs::device::PinPrompt;
+use yubikey_agent_rs::prompt::RealPinPrompt;
 
 fn write_fake_pinentry(dir: &Path, name: &str, getpin_response: &str, log: &Path) -> PathBuf {
     let script = format!(
@@ -37,7 +37,7 @@ fn prompt_retrying_busy(
     prompt: &mut RealPinPrompt,
     serial: u32,
     retries: u8,
-) -> Result<zeroize::Zeroizing<Vec<u8>>, yubikey_agent::device::DeviceError> {
+) -> Result<zeroize::Zeroizing<Vec<u8>>, yubikey_agent_rs::device::DeviceError> {
     let mut attempt = prompt.prompt(serial, retries);
     for _ in 0..20 {
         match &attempt {
@@ -67,7 +67,7 @@ fn assuan_getpin_percent_decoding_and_commands() {
 
     let recorded = std::fs::read_to_string(&log).unwrap();
     for expected in [
-        "SETTITLE yubikey-agent PIN Prompt",
+        "SETTITLE yubikey-agent-rs PIN Prompt",
         "SETDESC YubiKey serial number: 22729491 (3 tries remaining)",
         "SETPROMPT Please enter your PIN:",
         "OPTION allow-external-password-cache",
